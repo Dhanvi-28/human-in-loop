@@ -10,7 +10,12 @@
     SELECT_HOBLI: "SELECT_HOBLI",
     SELECT_VILLAGE: "SELECT_VILLAGE",
     LOAD_PROPERTY_OPTIONS: "LOAD_PROPERTY_OPTIONS",
-    SELECT_SURNOC: "SELECT_SURNOC"
+    SELECT_SURNOC: "SELECT_SURNOC",
+    SELECT_HISSA: "SELECT_HISSA",
+    SELECT_PERIOD: "SELECT_PERIOD",
+    VALIDATE_AND_SELECT_YEAR: "VALIDATE_AND_SELECT_YEAR",
+    VALIDATE_SESSION_STATE: "VALIDATE_SESSION_STATE",
+    EXECUTE_YEAR_FETCH: "EXECUTE_YEAR_FETCH"
   });
 
   const SESSION_STATES = Object.freeze({
@@ -18,7 +23,11 @@
     validating: { label: "Validating", className: "state-validating" },
     configuring: { label: "Configuring property", className: "state-configuring" },
     loading: { label: "Loading", className: "state-loading" },
-    fetching: { label: "Fetching record", className: "state-fetching" },
+    selecting_year: { label: "Selecting Year", className: "state-configuring" },
+    ready: { label: "Ready to Fetch", className: "state-ready" },
+    fetching: { label: "Fetching Records", className: "state-fetching" },
+    awaiting_review: { label: "Awaiting Human Review", className: "state-paused" },
+    no_records: { label: "No Records Available", className: "state-no-records" },
     paused: { label: "Paused for human review", className: "state-paused" },
     completed: { label: "Completed", className: "state-completed" },
     error: { label: "Error", className: "state-error" },
@@ -50,6 +59,10 @@
     DOWNSTREAM_AFTER_DISTRICT.slice(4)
   );
 
+  const DOWNSTREAM_AFTER_HISSA = Object.freeze(
+    DOWNSTREAM_AFTER_DISTRICT.slice(5)
+  );
+
   const MAX_LOG_ENTRIES = 30;
 
   const ui = {
@@ -71,6 +84,8 @@
     surnocError: document.getElementById("error-surnoc"),
     hissaSelect: document.getElementById("input-hissa"),
     hissaError: document.getElementById("error-hissa"),
+    periodSelect: document.getElementById("input-period"),
+    periodError: document.getElementById("error-period"),
     surveyNoInput: document.getElementById("input-survey-no"),
     surveyNoError: document.getElementById("error-surveyNo"),
     loadOptionsBtn: document.getElementById("load-options-btn"),
@@ -78,8 +93,11 @@
     formSummaryError: document.getElementById("form-summary-error"),
     yearPosition: document.getElementById("year-position"),
     currentYearValue: document.getElementById("current-year-value"),
+    fetchedProgress: document.getElementById("fetched-progress"),
     yearProgressBar: document.getElementById("year-progress-bar"),
     yearProgressFill: document.getElementById("year-progress-fill"),
+    availableYearsSummary: document.getElementById("available-years-summary"),
+    availableYearsList: document.getElementById("available-years-list"),
     prevYearBtn: document.getElementById("prev-year-btn"),
     nextYearBtn: document.getElementById("next-year-btn"),
     retryBtn: document.getElementById("retry-btn"),
@@ -99,6 +117,9 @@
   let loadedVillages = [];
   let loadedSurnocs = [];
   let loadedHissas = [];
+  let loadedPeriods = [];
+  let loadedYears = [];
+  let activeSession = null;
   let isVillageSynchronized = false;
   let isOperationBusy = false;
   let latestDistrictRequestId = 0;
@@ -107,6 +128,8 @@
   let latestVillageRequestId = 0;
   let latestGoRequestId = 0;
   let latestSurnocRequestId = 0;
+  let latestHissaRequestId = 0;
+  let latestPeriodRequestId = 0;
 
   function formatTime(date) {
     return date.toTimeString().slice(0, 8);
@@ -142,10 +165,11 @@
     }
   }
 
-  function renderYearProgress(currentYear, position, total) {
+  function renderYearProgress(currentYear, position, total, fetchedCount = 0) {
     ui.currentYearValue.textContent = currentYear || "—";
     ui.yearPosition.textContent = position + " of " + total;
-    const percent = total > 0 ? Math.round((position / total) * 100) : 0;
+    ui.fetchedProgress.textContent = fetchedCount + " of " + total + " fetched";
+    const percent = total > 0 ? Math.round((fetchedCount / total) * 100) : 0;
     ui.yearProgressFill.style.width = percent + "%";
     ui.yearProgressBar.setAttribute("aria-valuenow", String(percent));
   }
@@ -180,24 +204,72 @@
     selectEl.disabled = false;
   }
 
+  function renderAvailableYears(
+    years,
+    activeIndex = -1,
+    fetchedKeys = [],
+    noRecordKeys = []
+  ) {
+    ui.availableYearsList.textContent = "";
+
+    if (!Array.isArray(years) || years.length === 0) {
+      ui.availableYearsSummary.textContent = "None loaded";
+      return;
+    }
+
+    const first = years[0].text;
+    const last = years[years.length - 1].text;
+    const countLabel = years.length === 1 ? "1 year" : years.length + " years";
+    ui.availableYearsSummary.textContent =
+      years.length === 1
+        ? countLabel + " (" + first + ")"
+        : countLabel + " (" + first + " to " + last + ")";
+
+    years.forEach((item, idx) => {
+      const pill = document.createElement("span");
+      const key = item.value + "|" + item.text;
+      let cls = "year-pill";
+      if (idx === activeIndex) {
+        cls += " year-pill-active";
+      } else if (fetchedKeys.includes(key)) {
+        cls += " year-pill-fetched";
+      } else if (noRecordKeys.includes(key)) {
+        cls += " year-pill-empty";
+      }
+      pill.className = cls;
+      pill.textContent = item.text;
+      ui.availableYearsList.appendChild(pill);
+    });
+  }
+
   function clearDownstreamControls(selectList = DOWNSTREAM_AFTER_DISTRICT) {
     if (selectList === DOWNSTREAM_AFTER_DISTRICT) {
       loadedTaluks = [];
       loadedHoblis = [];
       loadedVillages = [];
       isVillageSynchronized = false;
+      loadedSurnocs = [];
+      loadedHissas = [];
     } else if (selectList === DOWNSTREAM_AFTER_TALUK) {
       loadedHoblis = [];
       loadedVillages = [];
       isVillageSynchronized = false;
+      loadedSurnocs = [];
+      loadedHissas = [];
     } else if (selectList === DOWNSTREAM_AFTER_HOBLI) {
       loadedVillages = [];
       isVillageSynchronized = false;
       loadedSurnocs = [];
+      loadedHissas = [];
     } else if (selectList === DOWNSTREAM_AFTER_VILLAGE) {
       loadedSurnocs = [];
+      loadedHissas = [];
+    } else if (selectList === DOWNSTREAM_AFTER_SURNOC) {
+      loadedHissas = [];
     }
-    loadedHissas = [];
+    loadedPeriods = [];
+    loadedYears = [];
+    renderAvailableYears([]);
 
     for (const item of selectList) {
       const el = document.getElementById(item.id);
@@ -206,7 +278,7 @@
       }
     }
     updateLoadOptionsButtonState();
-    ui.startSessionBtn.disabled = true;
+    updateStartSessionButtonState();
     ui.prevYearBtn.disabled = true;
     ui.nextYearBtn.disabled = true;
     ui.retryBtn.disabled = true;
@@ -229,8 +301,43 @@
       portalMode === "mock" &&
       hasLocation &&
       isSurveyNumberValid() &&
-      !isOperationBusy
+      !isOperationBusy &&
+      !activeSession
     );
+  }
+
+  function updateStartSessionButtonState() {
+    const hasCompleteProperty =
+      Boolean(readSelectedOptionMeta(ui.districtSelect)) &&
+      Boolean(readSelectedOptionMeta(ui.talukSelect)) &&
+      Boolean(readSelectedOptionMeta(ui.hobliSelect)) &&
+      Boolean(readSelectedOptionMeta(ui.villageSelect)) &&
+      isVillageSynchronized &&
+      isSurveyNumberValid() &&
+      Boolean(readSelectedOptionMeta(ui.surnocSelect)) &&
+      Boolean(readSelectedOptionMeta(ui.hissaSelect)) &&
+      Boolean(readSelectedOptionMeta(ui.periodSelect));
+
+    ui.startSessionBtn.disabled = !(
+      portalMode === "mock" &&
+      hasCompleteProperty &&
+      loadedYears.length > 0 &&
+      !isOperationBusy &&
+      !activeSession
+    );
+  }
+
+  function setPropertyControlsLocked(locked) {
+    ui.districtSelect.disabled = locked;
+    ui.talukSelect.disabled = locked;
+    ui.hobliSelect.disabled = locked;
+    ui.villageSelect.disabled = locked;
+    ui.surveyNoInput.disabled = locked;
+    ui.surnocSelect.disabled = locked;
+    ui.hissaSelect.disabled = locked;
+    ui.periodSelect.disabled = locked;
+    updateLoadOptionsButtonState();
+    updateStartSessionButtonState();
   }
 
   function clearValidationErrors() {
@@ -246,6 +353,8 @@
     ui.surnocError.textContent = "";
     ui.hissaSelect.classList.remove("input-invalid");
     ui.hissaError.textContent = "";
+    ui.periodSelect.classList.remove("input-invalid");
+    ui.periodError.textContent = "";
     ui.surveyNoInput.classList.remove("input-invalid");
     ui.surveyNoError.textContent = "";
     ui.formSummaryError.textContent = "";
@@ -254,6 +363,48 @@
 
   function getTabStorageKey(tabId) {
     return "tabDraft_" + tabId;
+  }
+
+  function getTabSessionKey(tabId) {
+    return "tabSession_" + tabId;
+  }
+
+  async function saveTabSession(session) {
+    if (!session || session.tabId === null || !chrome.storage || !chrome.storage.session) {
+      return;
+    }
+    try {
+      await chrome.storage.session.set({
+        [getTabSessionKey(session.tabId)]: session
+      });
+    } catch (error) {
+      console.warn("[Human-in-Loop] Failed to save tab session:", error);
+    }
+  }
+
+  async function loadTabSession(tabId) {
+    if (tabId === null || !chrome.storage || !chrome.storage.session) {
+      return null;
+    }
+    try {
+      const key = getTabSessionKey(tabId);
+      const result = await chrome.storage.session.get(key);
+      return result[key] || null;
+    } catch (error) {
+      console.warn("[Human-in-Loop] Failed to load tab session:", error);
+      return null;
+    }
+  }
+
+  async function clearTabSession(tabId) {
+    if (tabId === null || !chrome.storage || !chrome.storage.session) {
+      return;
+    }
+    try {
+      await chrome.storage.session.remove(getTabSessionKey(tabId));
+    } catch (error) {
+      console.warn("[Human-in-Loop] Failed to clear tab session:", error);
+    }
   }
 
   function readSelectedOptionMeta(selectEl) {
@@ -429,6 +580,8 @@
     latestVillageRequestId += 1;
     latestGoRequestId += 1;
     latestSurnocRequestId += 1;
+    latestHissaRequestId += 1;
+    latestPeriodRequestId += 1;
 
     const selected = readSelectedOptionMeta(ui.districtSelect);
     void saveTabDraft(readDraftValues());
@@ -530,6 +683,8 @@
     latestVillageRequestId += 1;
     latestGoRequestId += 1;
     latestSurnocRequestId += 1;
+    latestHissaRequestId += 1;
+    latestPeriodRequestId += 1;
 
     const selectedDistrict = readSelectedOptionMeta(ui.districtSelect);
     const selectedTaluk = readSelectedOptionMeta(ui.talukSelect);
@@ -634,6 +789,8 @@
     latestVillageRequestId += 1;
     latestGoRequestId += 1;
     latestSurnocRequestId += 1;
+    latestHissaRequestId += 1;
+    latestPeriodRequestId += 1;
 
     const selectedDistrict = readSelectedOptionMeta(ui.districtSelect);
     const selectedTaluk = readSelectedOptionMeta(ui.talukSelect);
@@ -874,6 +1031,8 @@
     clearDownstreamControls(DOWNSTREAM_AFTER_VILLAGE);
     latestGoRequestId += 1;
     latestSurnocRequestId += 1;
+    latestHissaRequestId += 1;
+    latestPeriodRequestId += 1;
     const requestId = latestGoRequestId;
     const targetTabId = activeTabId;
 
@@ -973,6 +1132,7 @@
   function handleSurnocChange() {
     clearValidationErrors();
     clearDownstreamControls(DOWNSTREAM_AFTER_SURNOC);
+    latestHissaRequestId += 1;
 
     const selectedDistrict = readSelectedOptionMeta(ui.districtSelect);
     const selectedTaluk = readSelectedOptionMeta(ui.talukSelect);
@@ -1097,7 +1257,7 @@
           "idle",
           "Loaded " +
             loadedHissas.length +
-            " Hissa options. Period loading starts in Stage 4.6."
+            " Hissa options. Select Hissa."
         );
         appendLog(
           "Selected Surnoc '" +
@@ -1110,8 +1270,684 @@
     );
   }
 
+  function handleHissaChange() {
+    clearValidationErrors();
+    clearDownstreamControls(DOWNSTREAM_AFTER_HISSA);
+    latestPeriodRequestId += 1;
+
+    const selectedDistrict = readSelectedOptionMeta(ui.districtSelect);
+    const selectedTaluk = readSelectedOptionMeta(ui.talukSelect);
+    const selectedHobli = readSelectedOptionMeta(ui.hobliSelect);
+    const selectedVillage = readSelectedOptionMeta(ui.villageSelect);
+    const selectedSurnoc = readSelectedOptionMeta(ui.surnocSelect);
+    const selectedHissa = readSelectedOptionMeta(ui.hissaSelect);
+    const surveyNo = ui.surveyNoInput.value.trim();
+
+    if (!selectedHissa) {
+      latestHissaRequestId += 1;
+      setSessionState("idle", "Select Hissa to load Period options.");
+      return;
+    }
+
+    if (
+      !selectedDistrict ||
+      !selectedTaluk ||
+      !selectedHobli ||
+      !selectedVillage ||
+      !isVillageSynchronized ||
+      !isSurveyNumberValid() ||
+      !selectedSurnoc
+    ) {
+      setSessionState(
+        "error",
+        "Complete location, Survey Number, and Surnoc before selecting Hissa."
+      );
+      return;
+    }
+
+    if (portalMode !== "mock") {
+      setSessionState(
+        "idle",
+        "Live portal automation is disabled until permission is confirmed."
+      );
+      return;
+    }
+
+    latestHissaRequestId += 1;
+    const requestId = latestHissaRequestId;
+    const targetTabId = activeTabId;
+
+    isOperationBusy = true;
+    ui.districtSelect.disabled = true;
+    ui.talukSelect.disabled = true;
+    ui.hobliSelect.disabled = true;
+    ui.villageSelect.disabled = true;
+    ui.surveyNoInput.disabled = true;
+    ui.surnocSelect.disabled = true;
+    ui.hissaSelect.disabled = true;
+    updateLoadOptionsButtonState();
+    setSelectPlaceholder(ui.periodSelect, "Loading periods...", true);
+    setSessionState(
+      "configuring",
+      "Selecting Hissa and waiting for Period options..."
+    );
+
+    chrome.runtime.sendMessage(
+      {
+        type: MSG.SELECT_HISSA,
+        tabId: targetTabId,
+        payload: {
+          requestId,
+          district: selectedDistrict,
+          taluk: selectedTaluk,
+          hobli: selectedHobli,
+          village: selectedVillage,
+          surveyNo,
+          surnoc: selectedSurnoc,
+          hissa: selectedHissa
+        }
+      },
+      (response) => {
+        if (requestId !== latestHissaRequestId || targetTabId !== activeTabId) {
+          return;
+        }
+
+        isOperationBusy = false;
+        ui.districtSelect.disabled = false;
+        ui.talukSelect.disabled = false;
+        ui.hobliSelect.disabled = false;
+        ui.villageSelect.disabled = false;
+        ui.surveyNoInput.disabled = false;
+        ui.surnocSelect.disabled = false;
+        ui.hissaSelect.disabled = false;
+        updateLoadOptionsButtonState();
+
+        if (chrome.runtime.lastError || !response) {
+          setSelectPlaceholder(ui.periodSelect, "Period load failed", true);
+          ui.periodError.textContent = "Failed to communicate with mock page.";
+          setSessionState("error", "Could not load Period options.");
+          appendLog("Hissa-to-Period update failed (no response).", "error");
+          return;
+        }
+
+        if (!response.ok) {
+          const unavailable = response.code === "PERIOD_UNAVAILABLE";
+          setSelectPlaceholder(
+            ui.periodSelect,
+            unavailable ? "No Period records found" : "Period load failed",
+            true
+          );
+          ui.periodError.textContent =
+            response.message || "Period update failed.";
+          setSessionState("error", response.message || "Period update failed.");
+          appendLog(
+            response.message || "Period update failed.",
+            unavailable ? "warn" : "error"
+          );
+          return;
+        }
+
+        loadedPeriods = Array.isArray(response.periodOptions)
+          ? response.periodOptions
+          : [];
+
+        if (loadedPeriods.length === 0) {
+          setSelectPlaceholder(ui.periodSelect, "No Period options", true);
+          setSessionState("error", "No Period options returned for Hissa.");
+          appendLog("No Period options returned for selected Hissa.", "warn");
+          return;
+        }
+
+        populateSelectOptions(ui.periodSelect, "Select Period", loadedPeriods);
+        setSessionState(
+          "idle",
+          "Loaded " +
+            loadedPeriods.length +
+            " Period options. Select Period."
+        );
+        appendLog(
+          "Selected Hissa '" +
+            selectedHissa.text +
+            "' and loaded " +
+            loadedPeriods.length +
+            " Period options."
+        );
+      }
+    );
+  }
+
+  function handlePeriodChange() {
+    clearValidationErrors();
+    loadedYears = [];
+    renderAvailableYears([]);
+    updateStartSessionButtonState();
+
+    const selectedDistrict = readSelectedOptionMeta(ui.districtSelect);
+    const selectedTaluk = readSelectedOptionMeta(ui.talukSelect);
+    const selectedHobli = readSelectedOptionMeta(ui.hobliSelect);
+    const selectedVillage = readSelectedOptionMeta(ui.villageSelect);
+    const selectedSurnoc = readSelectedOptionMeta(ui.surnocSelect);
+    const selectedHissa = readSelectedOptionMeta(ui.hissaSelect);
+    const selectedPeriod = readSelectedOptionMeta(ui.periodSelect);
+    const surveyNo = ui.surveyNoInput.value.trim();
+
+    if (!selectedPeriod) {
+      latestPeriodRequestId += 1;
+      setSessionState("idle", "Select Period to load available years.");
+      return;
+    }
+
+    if (
+      !selectedDistrict ||
+      !selectedTaluk ||
+      !selectedHobli ||
+      !selectedVillage ||
+      !isVillageSynchronized ||
+      !isSurveyNumberValid() ||
+      !selectedSurnoc ||
+      !selectedHissa
+    ) {
+      setSessionState(
+        "error",
+        "Complete all upstream selections before selecting Period."
+      );
+      return;
+    }
+
+    if (portalMode !== "mock") {
+      setSessionState(
+        "idle",
+        "Live portal automation is disabled until permission is confirmed."
+      );
+      return;
+    }
+
+    latestPeriodRequestId += 1;
+    const requestId = latestPeriodRequestId;
+    const targetTabId = activeTabId;
+
+    isOperationBusy = true;
+    ui.districtSelect.disabled = true;
+    ui.talukSelect.disabled = true;
+    ui.hobliSelect.disabled = true;
+    ui.villageSelect.disabled = true;
+    ui.surveyNoInput.disabled = true;
+    ui.surnocSelect.disabled = true;
+    ui.hissaSelect.disabled = true;
+    ui.periodSelect.disabled = true;
+    updateLoadOptionsButtonState();
+    updateStartSessionButtonState();
+    ui.availableYearsSummary.textContent = "Loading years...";
+    setSessionState(
+      "loading",
+      "Selecting Period and reading available years..."
+    );
+
+    chrome.runtime.sendMessage(
+      {
+        type: MSG.SELECT_PERIOD,
+        tabId: targetTabId,
+        payload: {
+          requestId,
+          district: selectedDistrict,
+          taluk: selectedTaluk,
+          hobli: selectedHobli,
+          village: selectedVillage,
+          surveyNo,
+          surnoc: selectedSurnoc,
+          hissa: selectedHissa,
+          period: selectedPeriod
+        }
+      },
+      (response) => {
+        if (requestId !== latestPeriodRequestId || targetTabId !== activeTabId) {
+          return;
+        }
+
+        isOperationBusy = false;
+        ui.districtSelect.disabled = false;
+        ui.talukSelect.disabled = false;
+        ui.hobliSelect.disabled = false;
+        ui.villageSelect.disabled = false;
+        ui.surveyNoInput.disabled = false;
+        ui.surnocSelect.disabled = false;
+        ui.hissaSelect.disabled = false;
+        ui.periodSelect.disabled = false;
+        updateLoadOptionsButtonState();
+
+        if (chrome.runtime.lastError || !response) {
+          loadedYears = [];
+          renderAvailableYears([]);
+          ui.periodError.textContent = "Failed to communicate with mock page.";
+          updateStartSessionButtonState();
+          setSessionState("error", "Could not load available years.");
+          appendLog("Period-to-Year update failed (no response).", "error");
+          return;
+        }
+
+        if (!response.ok) {
+          loadedYears = [];
+          renderAvailableYears([]);
+          const unavailable = response.code === "YEAR_UNAVAILABLE";
+          ui.availableYearsSummary.textContent = unavailable
+            ? "No years found"
+            : "Year load failed";
+          ui.periodError.textContent =
+            response.message || "Year update failed.";
+          updateStartSessionButtonState();
+          setSessionState("error", response.message || "Year update failed.");
+          appendLog(
+            response.message || "Year update failed.",
+            unavailable ? "warn" : "error"
+          );
+          return;
+        }
+
+        loadedYears = Array.isArray(response.yearOptions)
+          ? response.yearOptions
+          : [];
+
+        if (loadedYears.length === 0) {
+          renderAvailableYears([]);
+          updateStartSessionButtonState();
+          setSessionState("error", "No available years returned for Period.");
+          appendLog("No Year options returned for selected Period.", "warn");
+          return;
+        }
+
+        renderAvailableYears(loadedYears);
+        updateStartSessionButtonState();
+        setSessionState(
+          "idle",
+          "Loaded " +
+            loadedYears.length +
+            " years (" +
+            loadedYears[0].text +
+            " to " +
+            loadedYears[loadedYears.length - 1].text +
+            "). Click Start Session (execution starts in Stage 5)."
+        );
+        appendLog(
+          "Selected Period and discovered " +
+            loadedYears.length +
+            " chronological years (" +
+            loadedYears[0].text +
+            " to " +
+            loadedYears[loadedYears.length - 1].text +
+            ")."
+        );
+      }
+    );
+  }
+
+  function applyLockedOptionToSelect(selectEl, optionMeta) {
+    selectEl.textContent = "";
+    const opt = document.createElement("option");
+    opt.value = optionMeta.value;
+    opt.textContent = optionMeta.text;
+    opt.dataset.portalIndex = String(optionMeta.index);
+    selectEl.appendChild(opt);
+    selectEl.selectedIndex = 0;
+  }
+
+  function updateNextYearButtonState() {
+    const canAdvance =
+      Boolean(activeSession) &&
+      !isOperationBusy &&
+      (activeSession.status === "awaiting_review" ||
+        activeSession.status === "no_records") &&
+      activeSession.currentYearIndex < activeSession.totalYears - 1;
+
+    ui.nextYearBtn.disabled = !canAdvance;
+  }
+
+  function applySessionToUi(session) {
+    const cfg = session.propertyConfig;
+    applyLockedOptionToSelect(ui.districtSelect, cfg.district);
+    applyLockedOptionToSelect(ui.talukSelect, cfg.taluk);
+    applyLockedOptionToSelect(ui.hobliSelect, cfg.hobli);
+    applyLockedOptionToSelect(ui.villageSelect, cfg.village);
+    ui.surveyNoInput.value = cfg.surveyNo;
+    applyLockedOptionToSelect(ui.surnocSelect, cfg.surnoc);
+    applyLockedOptionToSelect(ui.hissaSelect, cfg.hissa);
+    applyLockedOptionToSelect(ui.periodSelect, cfg.period);
+
+    loadedYears = session.availableYears.slice();
+    isVillageSynchronized = true;
+    setPropertyControlsLocked(true);
+
+    const targetYear = session.availableYears[session.currentYearIndex];
+    const fetchedKeys = Array.isArray(session.fetchedYearKeys)
+      ? session.fetchedYearKeys
+      : [];
+    const noRecordKeys = Array.isArray(session.noRecordYearKeys)
+      ? session.noRecordYearKeys
+      : [];
+
+    renderAvailableYears(
+      session.availableYears,
+      session.currentYearIndex,
+      fetchedKeys,
+      noRecordKeys
+    );
+    renderYearProgress(
+      targetYear ? targetYear.text : null,
+      session.currentYearIndex + 1,
+      session.totalYears,
+      session.fetchedCount
+    );
+    ui.prevYearBtn.disabled = true;
+    ui.retryBtn.disabled = true;
+    updateNextYearButtonState();
+
+    const isFinalYear = session.currentYearIndex >= session.totalYears - 1;
+    const yearLabel = targetYear ? targetYear.text : "";
+
+    if (session.status === "awaiting_review") {
+      setSessionState(
+        "awaiting_review",
+        isFinalYear
+          ? "Final available year (" +
+              yearLabel +
+              ") fetched. Session completion will be implemented in Stage 5C."
+          : "Awaiting Human Review for " +
+              yearLabel +
+              ". Click Next Year when ready."
+      );
+    } else if (session.status === "no_records") {
+      setSessionState(
+        "no_records",
+        isFinalYear
+          ? "No records available for final year (" +
+              yearLabel +
+              "). Session completion starts in Stage 5C."
+          : "No records available for " +
+              yearLabel +
+              ". Click Next Year to continue."
+      );
+    } else if (session.status === "error") {
+      setSessionState(
+        "error",
+        session.errorMessage || "Fetch failed. Retry starts in Stage 5C."
+      );
+    } else if (session.status === "fetching") {
+      setSessionState(
+        "fetching",
+        "Fetching records for " + yearLabel + "..."
+      );
+    } else {
+      setSessionState(
+        "ready",
+        "Ready to Fetch " + yearLabel + "."
+      );
+    }
+  }
+
+  function restoreTabSessionIfValid(tabId) {
+    const targetTabId = tabId;
+    loadTabSession(targetTabId).then((savedSession) => {
+      if (targetTabId !== activeTabId) {
+        return;
+      }
+      if (!savedSession || savedSession.tabId !== targetTabId) {
+        loadDistrictOptions(true);
+        return;
+      }
+
+      if (savedSession.status === "fetching") {
+        // Sidebar was closed while a fetch was in flight; mark interrupted if not completed.
+        savedSession.status = "error";
+        savedSession.errorMessage =
+          "Previous fetch was interrupted; never repeating automatically.";
+        void saveTabSession(savedSession);
+      }
+
+      const targetYear =
+        savedSession.availableYears &&
+        savedSession.availableYears[savedSession.currentYearIndex];
+
+      chrome.runtime.sendMessage(
+        {
+          type: MSG.VALIDATE_SESSION_STATE,
+          tabId: targetTabId,
+          payload: {
+            propertyConfig: savedSession.propertyConfig,
+            availableYears: savedSession.availableYears,
+            targetYear
+          }
+        },
+        (res) => {
+          if (targetTabId !== activeTabId) {
+            return;
+          }
+          if (
+            chrome.runtime.lastError ||
+            !res ||
+            !res.ok ||
+            !res.isYearSelectedOnPage
+          ) {
+            void clearTabSession(targetTabId);
+            activeSession = null;
+            appendLog(
+              "Previous session invalidated because the page state changed.",
+              "warn"
+            );
+            loadDistrictOptions(true);
+            return;
+          }
+
+          activeSession = savedSession;
+          applySessionToUi(savedSession);
+          appendLog(
+            "Restored session (" +
+              savedSession.sessionId +
+              ") without repeating Fetch details."
+          );
+        }
+      );
+    });
+  }
+
+  function buildPropertyConfigSnapshot() {
+    return Object.freeze({
+      district: Object.freeze(readSelectedOptionMeta(ui.districtSelect)),
+      taluk: Object.freeze(readSelectedOptionMeta(ui.talukSelect)),
+      hobli: Object.freeze(readSelectedOptionMeta(ui.hobliSelect)),
+      village: Object.freeze(readSelectedOptionMeta(ui.villageSelect)),
+      surveyNo: ui.surveyNoInput.value.trim(),
+      surnoc: Object.freeze(readSelectedOptionMeta(ui.surnocSelect)),
+      hissa: Object.freeze(readSelectedOptionMeta(ui.hissaSelect)),
+      period: Object.freeze(readSelectedOptionMeta(ui.periodSelect))
+    });
+  }
+
+  function executeYearFetchForIndex(session, targetIndex) {
+    const targetYear = session.availableYears[targetIndex];
+    const targetTabId = session.tabId;
+    const operationId = Date.now();
+
+    isOperationBusy = true;
+    setPropertyControlsLocked(true);
+    updateNextYearButtonState();
+    setSessionState(
+      "fetching",
+      "Selecting " + targetYear.text + " and fetching records..."
+    );
+
+    chrome.runtime.sendMessage(
+      {
+        type: MSG.EXECUTE_YEAR_FETCH,
+        tabId: targetTabId,
+        payload: {
+          requestId: operationId,
+          sessionId: session.sessionId,
+          sessionSnapshot: session,
+          propertyConfig: session.propertyConfig,
+          availableYears: session.availableYears,
+          targetYearIndex: targetIndex,
+          targetYear
+        }
+      },
+      (response) => {
+        if (targetTabId !== activeTabId) {
+          isOperationBusy = false;
+          return;
+        }
+
+        isOperationBusy = false;
+
+        if (chrome.runtime.lastError || !response) {
+          session.status = "error";
+          session.errorMessage = "Failed to communicate with background/page.";
+          activeSession = session;
+          void saveTabSession(session);
+          applySessionToUi(session);
+          appendLog("Fetch failed for " + targetYear.text + " (no response).", "error");
+          return;
+        }
+
+        if (response.session) {
+          activeSession = response.session;
+          applySessionToUi(activeSession);
+        }
+
+        if (response.ok && response.outcome === "success") {
+          appendLog(
+            "Fetched " +
+              targetYear.text +
+              " (" +
+              (targetIndex + 1) +
+              " of " +
+              session.totalYears +
+              "). Awaiting human review."
+          );
+        } else if (response.ok && response.outcome === "no_records") {
+          appendLog(
+            "No records available for " + targetYear.text + ".",
+            "warn"
+          );
+        } else {
+          if (!response.session) {
+            session.status = "error";
+            session.errorMessage = response.message || "Fetch failed.";
+            activeSession = session;
+            void saveTabSession(session);
+            applySessionToUi(session);
+          }
+          appendLog(
+            "Fetch error for " +
+              targetYear.text +
+              ": " +
+              (response.message || "Unknown error"),
+            "error"
+          );
+        }
+      }
+    );
+  }
+
+  function handleStartSession(event) {
+    event.preventDefault();
+    clearValidationErrors();
+
+    if (activeSession || isOperationBusy || ui.startSessionBtn.disabled) {
+      return;
+    }
+
+    if (portalMode !== "mock") {
+      setSessionState(
+        "idle",
+        "Live portal automation is disabled until permission is confirmed."
+      );
+      return;
+    }
+
+    const propertyConfig = buildPropertyConfigSnapshot();
+    const availableYears = loadedYears.slice();
+
+    if (
+      !propertyConfig.district ||
+      !propertyConfig.taluk ||
+      !propertyConfig.hobli ||
+      !propertyConfig.village ||
+      !isVillageSynchronized ||
+      !isSurveyNumberValid() ||
+      !propertyConfig.surnoc ||
+      !propertyConfig.hissa ||
+      !propertyConfig.period ||
+      availableYears.length === 0
+    ) {
+      setSessionState(
+        "error",
+        "Complete all property fields and load available years before starting."
+      );
+      appendLog("Cannot start session: incomplete property configuration.", "error");
+      return;
+    }
+
+    const targetTabId = activeTabId;
+    const oldestYear = availableYears[0];
+    const sessionId =
+      "sess_" +
+      targetTabId +
+      "_" +
+      Date.now() +
+      "_" +
+      Math.random().toString(36).slice(2, 7);
+
+    const newSession = {
+      sessionId,
+      tabId: targetTabId,
+      propertyConfig,
+      availableYears,
+      currentYearIndex: 0,
+      totalYears: availableYears.length,
+      fetchedCount: 0,
+      fetchedYearKeys: [],
+      noRecordYearKeys: [],
+      lastFetchedYear: null,
+      currentTargetYear: oldestYear,
+      currentOperationId: null,
+      fetchStatus: "idle",
+      status: "selecting_year",
+      errorMessage: null,
+      createdAt: Date.now()
+    };
+
+    activeSession = newSession;
+    void saveTabSession(newSession);
+    renderYearProgress(oldestYear.text, 1, newSession.totalYears, 0);
+    renderAvailableYears(availableYears, 0, [], []);
+    appendLog("Session " + sessionId + " started; fetching oldest year " + oldestYear.text + ".");
+    executeYearFetchForIndex(newSession, 0);
+  }
+
+  function handleNextYear() {
+    if (!activeSession || isOperationBusy || ui.nextYearBtn.disabled) {
+      return;
+    }
+
+    if (
+      activeSession.status !== "awaiting_review" &&
+      activeSession.status !== "no_records"
+    ) {
+      return;
+    }
+
+    const nextIndex = activeSession.currentYearIndex + 1;
+    if (nextIndex >= activeSession.totalYears) {
+      updateNextYearButtonState();
+      return;
+    }
+
+    const nextYear = activeSession.availableYears[nextIndex];
+    appendLog("Next Year clicked; advancing to " + nextYear.text + ".");
+    executeYearFetchForIndex(activeSession, nextIndex);
+  }
+
   function renderConnectionStatus(payload) {
     if (!payload) {
+      activeSession = null;
       isPortalConnected = false;
       isOldYearTabActive = false;
       portalMode = null;
@@ -1126,6 +1962,9 @@
 
     const tabChanged = payload.tabId !== activeTabId;
     const oldYearChanged = Boolean(payload.isOldYearActive) !== isOldYearTabActive;
+    if (tabChanged) {
+      activeSession = null;
+    }
     activeTabId = payload.tabId;
     portalMode = payload.mode || null;
     isPortalConnected = payload.status === "connected";
@@ -1144,19 +1983,24 @@
       ui.connectionBadge.className = "badge badge-connected";
 
       if (isOldYearTabActive) {
-        if (
-          !isOperationBusy &&
-          (tabChanged || oldYearChanged || loadedDistricts.length === 0)
-        ) {
+        if (!isOperationBusy && (tabChanged || oldYearChanged)) {
+          if (portalMode === "mock") {
+            restoreTabSessionIfValid(activeTabId);
+          } else {
+            loadDistrictOptions(tabChanged);
+          }
+        } else if (!isOperationBusy && !activeSession && loadedDistricts.length === 0) {
           loadDistrictOptions(tabChanged);
         }
       } else {
+        activeSession = null;
         loadedDistricts = [];
         setSelectPlaceholder(ui.districtSelect, "Select Old Year tab", true);
         clearDownstreamControls(DOWNSTREAM_AFTER_DISTRICT);
         setSessionState("idle", "Select the Old Year tab on the portal.");
       }
     } else if (payload.status === "script_not_ready") {
+      activeSession = null;
       loadedDistricts = [];
       ui.connectionBadge.textContent = "Reload Tab";
       ui.connectionBadge.className = "badge badge-warn";
@@ -1164,6 +2008,7 @@
       clearDownstreamControls(DOWNSTREAM_AFTER_DISTRICT);
       setSessionState("disconnected", "Reload the tab so the extension can connect.");
     } else {
+      activeSession = null;
       loadedDistricts = [];
       ui.connectionBadge.textContent = "Not Connected";
       ui.connectionBadge.className = "badge badge-neutral";
@@ -1227,18 +2072,21 @@
     latestVillageRequestId += 1;
     latestGoRequestId += 1;
     latestSurnocRequestId += 1;
+    latestHissaRequestId += 1;
+    latestPeriodRequestId += 1;
+    activeSession = null;
     isOperationBusy = false;
     isVillageSynchronized = false;
-    if (!ui.districtSelect.disabled) {
-      ui.districtSelect.selectedIndex = 0;
-    }
+    ui.surveyNoInput.disabled = false;
     ui.surveyNoInput.value = "";
     clearValidationErrors();
     clearDownstreamControls(DOWNSTREAM_AFTER_DISTRICT);
-    renderYearProgress(null, 0, 0);
+    renderYearProgress(null, 0, 0, 0);
+    await clearTabSession(activeTabId);
     await clearTabDraft(activeTabId);
 
     if (isPortalConnected && isOldYearTabActive) {
+      loadDistrictOptions(false);
       setSessionState("idle", "Cleared. Select District to begin.");
     } else if (isPortalConnected) {
       setSessionState("idle", "Cleared. Select the Old Year tab on the portal.");
@@ -1267,15 +2115,18 @@
     validateSurveyNumberInput();
     latestGoRequestId += 1;
     latestSurnocRequestId += 1;
+    latestHissaRequestId += 1;
+    latestPeriodRequestId += 1;
     clearDownstreamControls(DOWNSTREAM_AFTER_VILLAGE);
     updateLoadOptionsButtonState();
     void saveTabDraft(readDraftValues());
   });
   ui.loadOptionsBtn.addEventListener("click", handleLoadPropertyOptions);
   ui.surnocSelect.addEventListener("change", handleSurnocChange);
-  ui.propertyForm.addEventListener("submit", (event) => {
-    event.preventDefault();
-  });
+  ui.hissaSelect.addEventListener("change", handleHissaChange);
+  ui.periodSelect.addEventListener("change", handlePeriodChange);
+  ui.propertyForm.addEventListener("submit", handleStartSession);
+  ui.nextYearBtn.addEventListener("click", handleNextYear);
   ui.newPropertyBtn.addEventListener("click", handleNewProperty);
   ui.clearLogBtn.addEventListener("click", () => {
     ui.activityLog.textContent = "";

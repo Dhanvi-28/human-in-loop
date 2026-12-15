@@ -164,6 +164,10 @@
             <span class="meta-label">Current Record Year</span>
             <strong id="current-year-value" class="year-value">—</strong>
           </div>
+          <div class="year-meta">
+            <span class="meta-label">Fetched Progress</span>
+            <span id="fetched-progress" class="fetched-progress">0 of 0 fetched</span>
+          </div>
           <div
             id="year-progress-bar"
             class="progress-track"
@@ -175,6 +179,14 @@
           >
             <div id="year-progress-fill" class="progress-fill"></div>
           </div>
+        </div>
+
+        <div class="available-years-box">
+          <div class="year-meta">
+            <span class="meta-label">Available Years</span>
+            <span id="available-years-summary" class="years-summary">None loaded</span>
+          </div>
+          <div id="available-years-list" class="years-pills" aria-live="polite"></div>
         </div>
 
         <div class="nav-actions">

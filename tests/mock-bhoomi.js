@@ -103,7 +103,6 @@
       { value: "3100", text: "40" },
       { value: "822", text: "44" }
     ],
-    // Intentional unavailable Hissa case for Surnoc "*."
     "KODAGU|4|PONNAMPETE|5|PONNAMPETE|1|HATURU|232|*.|*.": [],
     "KODAGU|4|PONNAMPETE|5|PONNAMPETE|1|HATURU|101|*|*": [
       { value: "101", text: "1" },
@@ -129,6 +128,90 @@
     "BAGALKOTE|1|BADAMI|1|BADAMI HOBLI|1|BADAMI HOBLI VILLAGE|12|*|*": [
       { value: "601", text: "1" },
       { value: "602", text: "2" }
+    ]
+  };
+
+  const PERIOD_BY_HISSA_KEY = {
+    "KODAGU|4|PONNAMPETE|5|PONNAMPETE|1|HATURU|232|*|*|281|24": [
+      { value: "1-78943", text: "2001-06-06 00:00:00 To Till Date (2025-2026)" },
+      { value: "11-179963", text: "2001-06-06 00:00:00 To Till Date (2015-2016)" },
+      { value: "12-4942", text: "2001-06-06 00:00:00 To Till Date (2015-2016)" },
+      { value: "13-10001", text: "1998-04-01 00:00:00 To 2001-06-05 00:00:00 (2000-2001)" }
+    ],
+    "KODAGU|4|PONNAMPETE|5|PONNAMPETE|1|HATURU|232|*|*|796|22": [
+      { value: "21-100", text: "2002-01-01 00:00:00 To Till Date (2024-2025)" }
+    ],
+    "KODAGU|4|PONNAMPETE|5|PONNAMPETE|1|HATURU|232|*|*|800|22": [
+      { value: "22-200", text: "2005-05-10 00:00:00 To 2018-03-31 00:00:00 (2017-2018)" }
+    ],
+    // Intentional unavailable Period case for Hissa 44
+    "KODAGU|4|PONNAMPETE|5|PONNAMPETE|1|HATURU|232|*|*|822|44": [],
+    "KODAGU|4|PONNAMPETE|5|PONNAMPETE|1|HATURU|101|*|*|101|1": [
+      { value: "31-100", text: "2010-01-01 00:00:00 To Till Date (2025-2026)" }
+    ],
+    "KODAGU|4|PONNAMPETE|5|PONNAMPETE|1|HATURU|45|*|*|201|1": [
+      { value: "41-100", text: "2012-04-01 00:00:00 To 2020-03-31 00:00:00 (2019-2020)" }
+    ],
+    "RAMANAGARA|99|RAMANAGARA|21|BIDADI|11|ABBANAKUPPE|10|1|*|301|1": [
+      { value: "51-100", text: "2008-01-01 00:00:00 To Till Date (2025-2026)" }
+    ],
+    "RAMANAGARA|99|RAMANAGARA|21|BIDADI|11|ABBANAKUPPE|10|1|*|302|1": [
+      { value: "52-200", text: "2004-01-01 00:00:00 To 2007-12-31 00:00:00 (2007-2008)" }
+    ],
+    "BAGALKOTE|1|BADAMI|1|BADAMI HOBLI|1|BADAMI HOBLI VILLAGE|12|*|*|601|1": [
+      { value: "61-100", text: "2015-01-01 00:00:00 To Till Date (2025-2026)" }
+    ]
+  };
+
+  // Listed in descending order (newest first) matching the live Bhoomi portal.
+  const YEAR_BY_PERIOD_KEY = {
+    // Non-consecutive years (missing 2023-2024)
+    "KODAGU|4|PONNAMPETE|5|PONNAMPETE|1|HATURU|232|*|*|281|24|1-78943|2001-06-06 00:00:00 To Till Date (2025-2026)": [
+      { value: "126", text: "2025-2026" },
+      { value: "125", text: "2024-2025" },
+      { value: "123", text: "2022-2023" },
+      { value: "102", text: "2001-2002" },
+      { value: "101", text: "2000-2001" }
+    ],
+    // Duplicate Period label #1 (value 11-179963)
+    "KODAGU|4|PONNAMPETE|5|PONNAMPETE|1|HATURU|232|*|*|281|24|11-179963|2001-06-06 00:00:00 To Till Date (2015-2016)": [
+      { value: "116", text: "2015-2016" },
+      { value: "114", text: "2013-2014" },
+      { value: "111", text: "2010-2011" }
+    ],
+    // Duplicate Period label #2 (value 12-4942) - single-year period
+    "KODAGU|4|PONNAMPETE|5|PONNAMPETE|1|HATURU|232|*|*|281|24|12-4942|2001-06-06 00:00:00 To Till Date (2015-2016)": [
+      { value: "116", text: "2015-2016" }
+    ],
+    // Intentional unavailable Year records
+    "KODAGU|4|PONNAMPETE|5|PONNAMPETE|1|HATURU|232|*|*|281|24|13-10001|1998-04-01 00:00:00 To 2001-06-05 00:00:00 (2000-2001)": [],
+    "KODAGU|4|PONNAMPETE|5|PONNAMPETE|1|HATURU|232|*|*|796|22|21-100|2002-01-01 00:00:00 To Till Date (2024-2025)": [
+      { value: "125", text: "2024-2025" },
+      { value: "124", text: "2023-2024" },
+      { value: "123", text: "2022-2023" }
+    ],
+    "KODAGU|4|PONNAMPETE|5|PONNAMPETE|1|HATURU|232|*|*|800|22|22-200|2005-05-10 00:00:00 To 2018-03-31 00:00:00 (2017-2018)": [
+      { value: "118", text: "2017-2018" },
+      { value: "117", text: "2016-2017" }
+    ],
+    "KODAGU|4|PONNAMPETE|5|PONNAMPETE|1|HATURU|101|*|*|101|1|31-100|2010-01-01 00:00:00 To Till Date (2025-2026)": [
+      { value: "126", text: "2025-2026" }
+    ],
+    "KODAGU|4|PONNAMPETE|5|PONNAMPETE|1|HATURU|45|*|*|201|1|41-100|2012-04-01 00:00:00 To 2020-03-31 00:00:00 (2019-2020)": [
+      { value: "120", text: "2019-2020" },
+      { value: "119", text: "2018-2019" }
+    ],
+    "RAMANAGARA|99|RAMANAGARA|21|BIDADI|11|ABBANAKUPPE|10|1|*|301|1|51-100|2008-01-01 00:00:00 To Till Date (2025-2026)": [
+      { value: "126", text: "2025-2026" },
+      { value: "121", text: "2020-2021" }
+    ],
+    "RAMANAGARA|99|RAMANAGARA|21|BIDADI|11|ABBANAKUPPE|10|1|*|302|1|52-200|2004-01-01 00:00:00 To 2007-12-31 00:00:00 (2007-2008)": [
+      { value: "108", text: "2007-2008" },
+      { value: "107", text: "2006-2007" }
+    ],
+    "BAGALKOTE|1|BADAMI|1|BADAMI HOBLI|1|BADAMI HOBLI VILLAGE|12|*|*|601|1|61-100|2015-01-01 00:00:00 To Till Date (2025-2026)": [
+      { value: "126", text: "2025-2026" },
+      { value: "125", text: "2024-2025" }
     ]
   };
 
@@ -182,6 +265,37 @@
     };
   }
 
+  function setFetchButtonEnabled(enabled) {
+    const fetchBtn = document.getElementById("ctl00_MainContent_btnOFetchDetails");
+    if (fetchBtn) {
+      fetchBtn.disabled = !enabled;
+    }
+  }
+
+  function resetYearDropdown() {
+    renderSelect(
+      "year-container",
+      "ctl00_MainContent_ddlOYear",
+      "ctl00$MainContent$ddlOYear",
+      "Select Year",
+      [],
+      "ctl00$MainContent$ddlOYear"
+    );
+    setFetchButtonEnabled(false);
+  }
+
+  function resetPeriodDropdown() {
+    renderSelect(
+      "period-container",
+      "ctl00_MainContent_ddlOPeriod",
+      "ctl00$MainContent$ddlOPeriod",
+      "Select Period",
+      [],
+      "ctl00$MainContent$ddlOPeriod"
+    );
+    resetYearDropdown();
+  }
+
   function resetHissaDropdown() {
     renderSelect(
       "hissa-container",
@@ -191,6 +305,7 @@
       [],
       "ctl00$MainContent$ddlOHissaNo"
     );
+    resetPeriodDropdown();
   }
 
   function resetSurnocDropdown() {
@@ -428,6 +543,7 @@
           hissas,
           "ctl00$MainContent$ddlOHissaNo"
         );
+        resetPeriodDropdown();
 
         if (statusEl) {
           if (!surnoc) {
@@ -439,6 +555,169 @@
             statusEl.textContent =
               "Mock XHR 200 OK: No Hissa records found for Surnoc " + surnoc.text + ".";
           }
+        }
+      }, 100);
+      return;
+    }
+
+    if (eventTarget === "ctl00$MainContent$ddlOHissaNo") {
+      const dist = getSelectedMeta("ctl00_MainContent_ddlODist");
+      const taluk = getSelectedMeta("ctl00_MainContent_ddlOTaluk");
+      const hobli = getSelectedMeta("ctl00_MainContent_ddlOHobli");
+      const village = getSelectedMeta("ctl00_MainContent_ddlOVillage");
+      const surveyEl = document.getElementById("ctl00_MainContent_txtOSurveyNo");
+      const surveyNo = surveyEl ? String(surveyEl.value).trim() : "";
+      const surnoc = getSelectedMeta("ctl00_MainContent_ddlOSurnocNo");
+      const hissa = getSelectedMeta("ctl00_MainContent_ddlOHissaNo");
+
+      if (statusEl) {
+        statusEl.textContent = "Mock XHR: Loading Period options...";
+      }
+
+      pendingTimer = setTimeout(() => {
+        pendingTimer = null;
+        const key =
+          dist && taluk && hobli && village && surveyNo && surnoc && hissa
+            ? [
+                dist.text,
+                taluk.value,
+                taluk.text,
+                hobli.value,
+                hobli.text,
+                village.value,
+                village.text,
+                surveyNo,
+                surnoc.value,
+                surnoc.text,
+                hissa.value,
+                hissa.text
+              ].join("|")
+            : "";
+
+        const periods = PERIOD_BY_HISSA_KEY[key] || [];
+        renderSelect(
+          "period-container",
+          "ctl00_MainContent_ddlOPeriod",
+          "ctl00$MainContent$ddlOPeriod",
+          "Select Period",
+          periods,
+          "ctl00$MainContent$ddlOPeriod"
+        );
+        resetYearDropdown();
+
+        if (statusEl) {
+          if (!hissa) {
+            statusEl.textContent = "Mock XHR 200 OK: Reset Period dropdown.";
+          } else if (periods.length > 0) {
+            statusEl.textContent =
+              "Mock XHR 200 OK: Loaded " + periods.length + " Period options.";
+          } else {
+            statusEl.textContent =
+              "Mock XHR 200 OK: No Period records found for Hissa " + hissa.text + ".";
+          }
+        }
+      }, 100);
+      return;
+    }
+
+    if (eventTarget === "ctl00$MainContent$ddlOPeriod") {
+      const dist = getSelectedMeta("ctl00_MainContent_ddlODist");
+      const taluk = getSelectedMeta("ctl00_MainContent_ddlOTaluk");
+      const hobli = getSelectedMeta("ctl00_MainContent_ddlOHobli");
+      const village = getSelectedMeta("ctl00_MainContent_ddlOVillage");
+      const surveyEl = document.getElementById("ctl00_MainContent_txtOSurveyNo");
+      const surveyNo = surveyEl ? String(surveyEl.value).trim() : "";
+      const surnoc = getSelectedMeta("ctl00_MainContent_ddlOSurnocNo");
+      const hissa = getSelectedMeta("ctl00_MainContent_ddlOHissaNo");
+      const period = getSelectedMeta("ctl00_MainContent_ddlOPeriod");
+
+      if (statusEl) {
+        statusEl.textContent = "Mock XHR: Loading Year options...";
+      }
+
+      pendingTimer = setTimeout(() => {
+        pendingTimer = null;
+        const key =
+          dist && taluk && hobli && village && surveyNo && surnoc && hissa && period
+            ? [
+                dist.text,
+                taluk.value,
+                taluk.text,
+                hobli.value,
+                hobli.text,
+                village.value,
+                village.text,
+                surveyNo,
+                surnoc.value,
+                surnoc.text,
+                hissa.value,
+                hissa.text,
+                period.value,
+                period.text
+              ].join("|")
+            : "";
+
+        const years = YEAR_BY_PERIOD_KEY[key] || [];
+        renderSelect(
+          "year-container",
+          "ctl00_MainContent_ddlOYear",
+          "ctl00$MainContent$ddlOYear",
+          "Select Year",
+          years,
+          "ctl00$MainContent$ddlOYear"
+        );
+        setFetchButtonEnabled(false);
+
+        if (statusEl) {
+          if (!period) {
+            statusEl.textContent = "Mock XHR 200 OK: Reset Year dropdown.";
+          } else if (years.length > 0) {
+            statusEl.textContent =
+              "Mock XHR 200 OK: Loaded " + years.length + " Year options.";
+          } else {
+            statusEl.textContent =
+              "Mock XHR 200 OK: No Year records found for selected Period.";
+          }
+        }
+      }, 100);
+      return;
+    }
+
+    if (eventTarget === "ctl00$MainContent$ddlOYear") {
+      const yearEl = document.getElementById("ctl00_MainContent_ddlOYear");
+      const selectedIdx = yearEl ? yearEl.selectedIndex : 0;
+      const selectedYear = getSelectedMeta("ctl00_MainContent_ddlOYear");
+      const existingItems = yearEl
+        ? Array.from(yearEl.options)
+            .slice(1)
+            .map((o) => ({ value: o.value, text: (o.textContent || "").trim() }))
+        : [];
+
+      if (statusEl) {
+        statusEl.textContent = "Mock XHR: Selecting Year...";
+      }
+
+      pendingTimer = setTimeout(() => {
+        pendingTimer = null;
+        // Simulate ASP.NET UpdatePanel replacing ddlOYear while preserving selection.
+        renderSelect(
+          "year-container",
+          "ctl00_MainContent_ddlOYear",
+          "ctl00$MainContent$ddlOYear",
+          "Select Year",
+          existingItems,
+          "ctl00$MainContent$ddlOYear"
+        );
+        const refreshedYearEl = document.getElementById("ctl00_MainContent_ddlOYear");
+        if (refreshedYearEl && selectedIdx > 0 && refreshedYearEl.options[selectedIdx]) {
+          refreshedYearEl.selectedIndex = selectedIdx;
+        }
+        setFetchButtonEnabled(Boolean(selectedYear));
+
+        if (statusEl) {
+          statusEl.textContent = selectedYear
+            ? "Mock XHR 200 OK: Year " + selectedYear.text + " selected. Ready to Fetch."
+            : "Mock XHR 200 OK: Reset Fetch details.";
         }
       }, 100);
     }
@@ -496,6 +775,135 @@
             : "Mock XHR 200 OK: No Surnoc records found for Survey No " + surveyNo + ".";
       }
     }, 100);
+  }
+
+  function renderResultTable(rows) {
+    const container = document.getElementById("result-container");
+    const msgEl = document.getElementById("result-message");
+    if (!container) {
+      return;
+    }
+
+    if (!Array.isArray(rows) || rows.length === 0) {
+      const emptyTable = document.createElement("table");
+      emptyTable.id = "ctl00_MainContent_grdOldOwnerDetails";
+      emptyTable.style.display = "none";
+      container.textContent = "";
+      container.appendChild(emptyTable);
+      return;
+    }
+
+    const table = document.createElement("table");
+    table.id = "ctl00_MainContent_grdOldOwnerDetails";
+    table.border = "1";
+    table.cellPadding = "6";
+    table.style.borderCollapse = "collapse";
+    table.style.width = "100%";
+    table.style.fontSize = "12px";
+
+    const headerRow = document.createElement("tr");
+    for (const heading of ["Sl No", "Sample Entry", "Fictional Khata", "Extent"]) {
+      const th = document.createElement("th");
+      th.textContent = heading;
+      headerRow.appendChild(th);
+    }
+    table.appendChild(headerRow);
+
+    for (const row of rows) {
+      const tr = document.createElement("tr");
+      for (const cell of row) {
+        const td = document.createElement("td");
+        td.textContent = cell;
+        tr.appendChild(td);
+      }
+      table.appendChild(tr);
+    }
+
+    if (msgEl) {
+      msgEl.textContent = "";
+    }
+    container.textContent = "";
+    container.appendChild(table);
+  }
+
+  function handleFetchDetailsClick() {
+    const statusEl = document.getElementById("mock-status");
+    const msgEl = document.getElementById("result-message");
+    const surveyEl = document.getElementById("ctl00_MainContent_txtOSurveyNo");
+    const surveyNo = surveyEl ? String(surveyEl.value).trim() : "";
+    const period = getSelectedMeta("ctl00_MainContent_ddlOPeriod");
+    const year = getSelectedMeta("ctl00_MainContent_ddlOYear");
+
+    if (!year) {
+      return;
+    }
+
+    if (pendingTimer) {
+      clearTimeout(pendingTimer);
+      pendingTimer = null;
+    }
+
+    // Keep previous table visible while loading to test stale-table rejection.
+    if (statusEl) {
+      statusEl.textContent = "Mock XHR: Fetching records for Year " + year.text + "...";
+    }
+
+    const isTest232 = surveyNo === "232" && period && period.value === "1-78943";
+    const delayMs = isTest232 && year.text === "2022-2023" ? 320 : 120;
+
+    pendingTimer = setTimeout(() => {
+      pendingTimer = null;
+
+      // Simulated request failure scenario (Survey 101 / 2025-2026)
+      if (surveyNo === "101" && year.text === "2025-2026") {
+        if (msgEl) {
+          msgEl.textContent =
+            "Request failed: Unable to retrieve records for Year " + year.text + ".";
+        }
+        if (statusEl) {
+          statusEl.textContent = "Mock XHR 500 Error: Fetch failed for " + year.text + ".";
+        }
+        return;
+      }
+
+      // Simulated confirmed no-record scenario (Survey 232 / 2024-2025)
+      if (isTest232 && year.text === "2024-2025") {
+        renderResultTable([]);
+        if (msgEl) {
+          msgEl.textContent = "No records found for Year " + year.text + ".";
+        }
+        if (statusEl) {
+          statusEl.textContent = "Mock XHR 200 OK: No records found for " + year.text + ".";
+        }
+        return;
+      }
+
+      // Identical consecutive table contents for 2000-2001 and 2001-2002
+      const sampleRows =
+        isTest232 && (year.text === "2000-2001" || year.text === "2001-2002")
+          ? [
+              ["1", "Sample Owner A", "Khata 101", "1-00"],
+              ["2", "Sample Owner B", "Khata 102", "0-20"]
+            ]
+          : [
+              ["1", "Sample Entry (" + year.text + ")", "Khata " + surveyNo, "2-00"],
+              ["2", "Sample Co-Holder", "Khata " + surveyNo, "0-15"]
+            ];
+
+      renderResultTable(sampleRows);
+      if (statusEl) {
+        statusEl.textContent =
+          "Mock XHR 200 OK: Loaded " + sampleRows.length + " rows for Year " + year.text + ".";
+      }
+    }, delayMs);
+  }
+
+  const fetchBtn = document.getElementById("ctl00_MainContent_btnOFetchDetails");
+  if (fetchBtn) {
+    fetchBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      handleFetchDetailsClick();
+    });
   }
 
   const goBtn = document.getElementById("ctl00_MainContent_btnOGO");

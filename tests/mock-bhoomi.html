@@ -202,9 +202,64 @@
               </select>
             </span>
           </div>
+
+          <div class="field">
+            <label for="ctl00_MainContent_ddlOPeriod">Period</label>
+            <span id="period-container">
+              <select
+                id="ctl00_MainContent_ddlOPeriod"
+                name="ctl00$MainContent$ddlOPeriod"
+                class="form-control"
+                disabled="disabled"
+                onchange="javascript:setTimeout('__doPostBack(\'ctl00$MainContent$ddlOPeriod\',\'\')', 0)"
+              >
+                <option value="Select Period">Select Period</option>
+              </select>
+            </span>
+          </div>
+
+          <div class="field">
+            <label for="ctl00_MainContent_ddlOYear">Year</label>
+            <span id="year-container">
+              <select
+                id="ctl00_MainContent_ddlOYear"
+                name="ctl00$MainContent$ddlOYear"
+                class="form-control"
+                disabled="disabled"
+                onchange="javascript:setTimeout('__doPostBack(\'ctl00$MainContent$ddlOYear\',\'\')', 0)"
+              >
+                <option value="Select Year">Select Year</option>
+              </select>
+            </span>
+          </div>
+
+          <div class="field">
+            <label>&nbsp;</label>
+            <input
+              type="submit"
+              id="ctl00_MainContent_btnOFetchDetails"
+              name="ctl00$MainContent$btnOFetchDetails"
+              value="Fetch details"
+              class="btn btn-primary"
+              disabled="disabled"
+            />
+          </div>
         </div>
 
         <div id="mock-status" class="status">Ready (Old Year mock active).</div>
+      </div>
+
+      <div id="result-section" class="panel" style="margin-top: 16px;">
+        <h3 style="margin: 0 0 8px; font-size: 14px;">Owner Details (Synthetic Mock)</h3>
+        <div id="result-message" class="status" style="margin: 0 0 8px;"></div>
+        <div id="result-container">
+          <table
+            id="ctl00_MainContent_grdOldOwnerDetails"
+            border="1"
+            cellpadding="6"
+            style="border-collapse: collapse; width: 100%; display: none; font-size: 12px;"
+          ></table>
+        </div>
       </div>
     </form>
 

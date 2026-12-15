@@ -192,6 +192,16 @@ body {
   color: var(--success-text);
 }
 
+.state-ready {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.state-no-records {
+  background: var(--warn-bg);
+  color: var(--warn-text);
+}
+
 .state-error,
 .state-disconnected {
   background: var(--error-bg);
@@ -352,6 +362,64 @@ body {
   background: var(--blue);
   border-radius: 999px;
   transition: width 0.2s ease;
+}
+
+.available-years-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.years-summary {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--navy);
+}
+
+.years-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.year-pill {
+  display: inline-block;
+  padding: 2px 6px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--navy);
+  background: var(--blue-soft);
+  border: 1px solid #bfdbfe;
+  border-radius: 4px;
+}
+
+.year-pill-active {
+  background: var(--blue);
+  color: #ffffff;
+  border-color: var(--blue);
+  font-weight: 700;
+}
+
+.year-pill-fetched {
+  background: var(--success-bg);
+  color: var(--success-text);
+  border-color: #86efac;
+}
+
+.year-pill-empty {
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  border-color: #fcd34d;
+}
+
+.fetched-progress {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--navy);
 }
 
 .nav-actions {
