@@ -8,37 +8,221 @@
   </head>
   <body>
     <main class="panel">
+      <!-- 1. Header -->
       <header class="panel-header">
-        <h1 class="panel-title">Human-in-Loop</h1>
-        <p class="panel-subtitle">Bhoomi Old Year Record Assistant</p>
+        <div class="header-top">
+          <div class="brand">
+            <h1 class="panel-title">Human-in-Loop</h1>
+            <p class="panel-subtitle">Bhoomi Record Assistant</p>
+          </div>
+          <span id="connection-badge" class="badge badge-neutral">Checking...</span>
+        </div>
+
+        <div class="connection-bar">
+          <p id="connection-message" class="connection-message">
+            Checking active browser tab...
+          </p>
+          <button
+            id="refresh-btn"
+            type="button"
+            class="btn-link"
+            title="Re-check active tab connection"
+          >
+            Refresh
+          </button>
+        </div>
       </header>
 
-      <section class="card" aria-labelledby="connection-heading">
+      <!-- 2. Session Status -->
+      <section class="card status-card" aria-labelledby="session-status-heading">
         <div class="card-header">
-          <h2 id="connection-heading" class="card-title">Connection Status</h2>
-          <span id="status-badge" class="badge badge-neutral">Checking...</span>
+          <h2 id="session-status-heading" class="card-title">Session Status</h2>
+          <span id="session-state-badge" class="state-pill state-idle">
+            Idle
+          </span>
         </div>
-
-        <p id="status-message" class="status-message">
-          Checking active browser tab...
+        <p id="session-status-text" class="status-detail">
+          Enter property details below to validate your session.
         </p>
-
-        <div class="status-meta">
-          <span class="meta-label">Target Portal:</span>
-          <span class="meta-value">landrecords.karnataka.gov.in/Service2/</span>
-        </div>
-
-        <button id="refresh-btn" type="button" class="btn btn-secondary">
-          Refresh Status
-        </button>
       </section>
 
-      <section class="card card-muted" aria-labelledby="workspace-heading">
-        <h2 id="workspace-heading" class="card-title">Workspace</h2>
-        <p class="placeholder-text">
-          Stage 2 foundation active. Property configuration and year-by-year
-          controls will be added in Stage 3.
-        </p>
+      <!-- 3. Property Configuration Form -->
+      <section class="card" aria-labelledby="config-heading">
+        <div class="card-header">
+          <h2 id="config-heading" class="card-title">Property Configuration</h2>
+          <span class="hint-tag">Old Year</span>
+        </div>
+
+        <form id="property-form" class="property-form" novalidate>
+          <div class="form-grid">
+            <div class="field">
+              <label for="input-district">District <span class="req">*</span></label>
+              <input
+                id="input-district"
+                name="district"
+                type="text"
+                autocomplete="off"
+                placeholder="Enter district"
+                required
+              />
+              <span class="field-error" id="error-district" aria-live="polite"></span>
+            </div>
+
+            <div class="field">
+              <label for="input-taluk">Taluk <span class="req">*</span></label>
+              <input
+                id="input-taluk"
+                name="taluk"
+                type="text"
+                autocomplete="off"
+                placeholder="Enter taluk"
+                required
+              />
+              <span class="field-error" id="error-taluk" aria-live="polite"></span>
+            </div>
+
+            <div class="field">
+              <label for="input-hobli">Hobli <span class="req">*</span></label>
+              <input
+                id="input-hobli"
+                name="hobli"
+                type="text"
+                autocomplete="off"
+                placeholder="Enter hobli"
+                required
+              />
+              <span class="field-error" id="error-hobli" aria-live="polite"></span>
+            </div>
+
+            <div class="field">
+              <label for="input-village">Village <span class="req">*</span></label>
+              <input
+                id="input-village"
+                name="village"
+                type="text"
+                autocomplete="off"
+                placeholder="Enter village"
+                required
+              />
+              <span class="field-error" id="error-village" aria-live="polite"></span>
+            </div>
+
+            <div class="field">
+              <label for="input-survey-no">
+                Survey Number <span class="req">*</span>
+              </label>
+              <input
+                id="input-survey-no"
+                name="surveyNo"
+                type="text"
+                inputmode="numeric"
+                autocomplete="off"
+                placeholder="e.g. number"
+                required
+              />
+              <span class="field-error" id="error-surveyNo" aria-live="polite"></span>
+            </div>
+
+            <div class="field">
+              <label for="input-surnoc">Surnoc <span class="req">*</span></label>
+              <input
+                id="input-surnoc"
+                name="surnoc"
+                type="text"
+                autocomplete="off"
+                placeholder="Enter surnoc"
+                required
+              />
+              <span class="field-error" id="error-surnoc" aria-live="polite"></span>
+            </div>
+
+            <div class="field">
+              <label for="input-hissa">
+                Hissa Number <span class="req">*</span>
+              </label>
+              <input
+                id="input-hissa"
+                name="hissa"
+                type="text"
+                autocomplete="off"
+                placeholder="Enter hissa"
+                required
+              />
+              <span class="field-error" id="error-hissa" aria-live="polite"></span>
+            </div>
+
+            <div class="field field-full">
+              <label for="input-period">Period <span class="req">*</span></label>
+              <input
+                id="input-period"
+                name="period"
+                type="text"
+                autocomplete="off"
+                placeholder="Enter period"
+                required
+              />
+              <span class="field-error" id="error-period" aria-live="polite"></span>
+            </div>
+          </div>
+
+          <p id="form-summary-error" class="form-summary-error" role="alert" hidden></p>
+
+          <div class="form-actions">
+            <button id="start-session-btn" type="submit" class="btn btn-primary">
+              Start Session
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <!-- 4. Year Navigation Section -->
+      <section class="card" aria-labelledby="year-nav-heading">
+        <div class="card-header">
+          <h2 id="year-nav-heading" class="card-title">Year Navigation</h2>
+          <span id="year-position" class="position-label">0 of 0</span>
+        </div>
+
+        <div class="year-display">
+          <div class="year-meta">
+            <span class="meta-label">Current Record Year</span>
+            <strong id="current-year-value" class="year-value">—</strong>
+          </div>
+          <div
+            id="year-progress-bar"
+            class="progress-track"
+            role="progressbar"
+            aria-label="Year review progress"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="0"
+          >
+            <div id="year-progress-fill" class="progress-fill"></div>
+          </div>
+        </div>
+
+        <div class="nav-actions">
+          <button id="prev-year-btn" type="button" class="btn btn-secondary" disabled>
+            Previous Year
+          </button>
+          <button id="next-year-btn" type="button" class="btn btn-primary" disabled>
+            Next Year
+          </button>
+          <button id="retry-btn" type="button" class="btn btn-secondary" disabled>
+            Retry
+          </button>
+          <button id="new-property-btn" type="button" class="btn btn-ghost">
+            New Property
+          </button>
+        </div>
+      </section>
+
+      <!-- 5. Activity Log -->
+      <section class="card" aria-labelledby="activity-log-heading">
+        <div class="card-header">
+          <h2 id="activity-log-heading" class="card-title">Activity Log</h2>
+          <button id="clear-log-btn" type="button" class="btn-link">Clear</button>
+        </div>
+        <ul id="activity-log" class="activity-log" aria-live="polite"></ul>
       </section>
     </main>
 
