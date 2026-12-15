@@ -122,14 +122,17 @@
 
           <div class="field">
             <label for="ctl00_MainContent_ddlOHobli">Hobli</label>
-            <select
-              id="ctl00_MainContent_ddlOHobli"
-              name="ctl00$MainContent$ddlOHobli"
-              class="form-control"
-              disabled="disabled"
-            >
-              <option value="Select Hobli">Select Hobli</option>
-            </select>
+            <span id="hobli-container">
+              <select
+                id="ctl00_MainContent_ddlOHobli"
+                name="ctl00$MainContent$ddlOHobli"
+                class="form-control"
+                disabled="disabled"
+                onchange="javascript:setTimeout('__doPostBack(\'ctl00$MainContent$ddlOHobli\',\'\')', 0)"
+              >
+                <option value="Select Hobli">Select Hobli</option>
+              </select>
+            </span>
           </div>
 
           <div class="field">

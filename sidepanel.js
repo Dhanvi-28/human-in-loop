@@ -4,7 +4,9 @@
   const MSG = Object.freeze({
     GET_CONNECTION_STATUS: "GET_CONNECTION_STATUS",
     CONNECTION_STATUS_CHANGED: "CONNECTION_STATUS_CHANGED",
-    GET_DISTRICT_OPTIONS: "GET_DISTRICT_OPTIONS"
+    GET_DISTRICT_OPTIONS: "GET_DISTRICT_OPTIONS",
+    SELECT_DISTRICT: "SELECT_DISTRICT",
+    SELECT_TALUK: "SELECT_TALUK"
   });
 
   const SESSION_STATES = Object.freeze({
@@ -19,7 +21,7 @@
     disconnected: { label: "Disconnected", className: "state-disconnected" }
   });
 
-  const DEPENDENT_SELECTS = Object.freeze([
+  const DOWNSTREAM_AFTER_DISTRICT = Object.freeze([
     { id: "input-taluk", placeholder: "Select District first" },
     { id: "input-hobli", placeholder: "Select Taluk first" },
     { id: "input-village", placeholder: "Select Hobli first" },
@@ -27,6 +29,10 @@
     { id: "input-hissa", placeholder: "Select Surnoc first" },
     { id: "input-period", placeholder: "Select Hissa first" }
   ]);
+
+  const DOWNSTREAM_AFTER_TALUK = Object.freeze(
+    DOWNSTREAM_AFTER_DISTRICT.slice(1)
+  );
 
   const MAX_LOG_ENTRIES = 30;
 
@@ -39,6 +45,10 @@
     propertyForm: document.getElementById("property-form"),
     districtSelect: document.getElementById("input-district"),
     districtError: document.getElementById("error-district"),
+    talukSelect: document.getElementById("input-taluk"),
+    talukError: document.getElementById("error-taluk"),
+    hobliSelect: document.getElementById("input-hobli"),
+    hobliError: document.getElementById("error-hobli"),
     surveyNoInput: document.getElementById("input-survey-no"),
     surveyNoError: document.getElementById("error-surveyNo"),
     loadOptionsBtn: document.getElementById("load-options-btn"),
@@ -57,10 +67,15 @@
   };
 
   let activeTabId = null;
+  let portalMode = null;
   let isPortalConnected = false;
   let isOldYearTabActive = false;
   let lastConnectionStatus = null;
   let loadedDistricts = [];
+  let loadedTaluks = [];
+  let loadedHoblis = [];
+  let latestDistrictRequestId = 0;
+  let latestTalukRequestId = 0;
 
   function formatTime(date) {
     return date.toTimeString().slice(0, 8);
@@ -114,14 +129,38 @@
     selectEl.disabled = Boolean(disabled);
   }
 
-  function lockDependentControls() {
-    for (const item of DEPENDENT_SELECTS) {
+  function populateSelectOptions(selectEl, placeholderText, options) {
+    selectEl.textContent = "";
+
+    const placeholderOpt = document.createElement("option");
+    placeholderOpt.value = "";
+    placeholderOpt.textContent = placeholderText;
+    selectEl.appendChild(placeholderOpt);
+
+    for (const opt of options) {
+      const optionEl = document.createElement("option");
+      optionEl.value = opt.value;
+      optionEl.textContent = opt.text;
+      optionEl.dataset.portalIndex = String(opt.index);
+      selectEl.appendChild(optionEl);
+    }
+
+    selectEl.selectedIndex = 0;
+    selectEl.disabled = false;
+  }
+
+  function clearDownstreamControls(selectList = DOWNSTREAM_AFTER_DISTRICT) {
+    if (selectList === DOWNSTREAM_AFTER_DISTRICT) {
+      loadedTaluks = [];
+    }
+    loadedHoblis = [];
+
+    for (const item of selectList) {
       const el = document.getElementById(item.id);
       if (el) {
         setSelectPlaceholder(el, item.placeholder, true);
       }
     }
-    // Stage 3.1: Cascading automation and year fetching are not enabled yet.
     ui.loadOptionsBtn.disabled = true;
     ui.startSessionBtn.disabled = true;
     ui.prevYearBtn.disabled = true;
@@ -132,6 +171,10 @@
   function clearValidationErrors() {
     ui.districtSelect.classList.remove("input-invalid");
     ui.districtError.textContent = "";
+    ui.talukSelect.classList.remove("input-invalid");
+    ui.talukError.textContent = "";
+    ui.hobliSelect.classList.remove("input-invalid");
+    ui.hobliError.textContent = "";
     ui.surveyNoInput.classList.remove("input-invalid");
     ui.surveyNoError.textContent = "";
     ui.formSummaryError.textContent = "";
@@ -142,47 +185,48 @@
     return "tabDraft_" + tabId;
   }
 
-  function readDraftValues() {
-    const selectedIdx = ui.districtSelect.selectedIndex;
-    const selectedOption =
-      selectedIdx > 0 ? ui.districtSelect.options[selectedIdx] : null;
-
+  function readSelectedOptionMeta(selectEl) {
+    const idx = selectEl.selectedIndex;
+    if (idx <= 0) {
+      return null;
+    }
+    const opt = selectEl.options[idx];
+    const portalIndex = Number(opt.dataset.portalIndex);
+    if (!Number.isInteger(portalIndex) || portalIndex <= 0) {
+      return null;
+    }
     return {
-      districtIndex: selectedOption ? selectedOption.dataset.portalIndex || "" : "",
-      districtValue: selectedOption ? selectedOption.value : "",
-      districtText: selectedOption ? selectedOption.textContent : "",
-      surveyNo: ui.surveyNoInput.value.trim()
+      index: portalIndex,
+      text: (opt.textContent || "").trim(),
+      value: opt.value
     };
   }
 
-  function applyDraftValues(draft) {
-    ui.surveyNoInput.value =
-      draft && typeof draft.surveyNo === "string" ? draft.surveyNo : "";
-
-    if (!draft || !draft.districtValue || ui.districtSelect.disabled) {
-      ui.districtSelect.selectedIndex = 0;
-      return;
+  function findMatchingOptionIndex(selectEl, savedMeta) {
+    if (!savedMeta || !savedMeta.value) {
+      return 0;
     }
-
-    // Match by both exact label and value (and portalIndex when available).
-    const options = Array.from(ui.districtSelect.options);
-    const matchIndex = options.findIndex((opt, idx) => {
+    const options = Array.from(selectEl.options);
+    const match = options.findIndex((opt, idx) => {
       if (idx === 0) {
         return false;
       }
-      const sameValue = opt.value === draft.districtValue;
-      const sameText = opt.textContent === draft.districtText;
-      if (draft.districtIndex) {
-        return (
-          sameValue &&
-          sameText &&
-          opt.dataset.portalIndex === String(draft.districtIndex)
-        );
-      }
-      return sameValue && sameText;
+      return (
+        opt.value === savedMeta.value &&
+        (opt.textContent || "").trim() === savedMeta.text &&
+        opt.dataset.portalIndex === String(savedMeta.index)
+      );
     });
+    return match >= 0 ? match : 0;
+  }
 
-    ui.districtSelect.selectedIndex = matchIndex >= 0 ? matchIndex : 0;
+  function readDraftValues() {
+    return {
+      district: readSelectedOptionMeta(ui.districtSelect),
+      taluk: readSelectedOptionMeta(ui.talukSelect),
+      hobli: readSelectedOptionMeta(ui.hobliSelect),
+      surveyNo: ui.surveyNoInput.value.trim()
+    };
   }
 
   async function saveTabDraft(values) {
@@ -200,15 +244,28 @@
 
   async function loadTabDraft(tabId) {
     if (tabId === null || !chrome.storage || !chrome.storage.session) {
-      applyDraftValues(null);
-      return;
+      ui.districtSelect.selectedIndex = 0;
+      ui.surveyNoInput.value = "";
+      return null;
     }
     try {
       const key = getTabStorageKey(tabId);
       const result = await chrome.storage.session.get(key);
-      applyDraftValues(result[key] || null);
+      const draft = result[key] || null;
+      ui.surveyNoInput.value =
+        draft && typeof draft.surveyNo === "string" ? draft.surveyNo : "";
+      if (!ui.districtSelect.disabled && draft && draft.district) {
+        ui.districtSelect.selectedIndex = findMatchingOptionIndex(
+          ui.districtSelect,
+          draft.district
+        );
+      } else {
+        ui.districtSelect.selectedIndex = 0;
+      }
+      return draft;
     } catch (error) {
       console.warn("[Human-in-Loop] Failed to load tab draft:", error);
+      return null;
     }
   }
 
@@ -223,29 +280,11 @@
     }
   }
 
-  function populateDistrictSelect(options) {
-    ui.districtSelect.textContent = "";
-
-    const placeholderOpt = document.createElement("option");
-    placeholderOpt.value = "";
-    placeholderOpt.textContent = "Select District";
-    ui.districtSelect.appendChild(placeholderOpt);
-
-    for (const opt of options) {
-      const optionEl = document.createElement("option");
-      optionEl.value = opt.value;
-      optionEl.textContent = opt.text;
-      optionEl.dataset.portalIndex = String(opt.index);
-      ui.districtSelect.appendChild(optionEl);
-    }
-
-    ui.districtSelect.disabled = false;
-  }
-
   function loadDistrictOptions() {
     setSelectPlaceholder(ui.districtSelect, "Loading districts...", true);
+    clearDownstreamControls(DOWNSTREAM_AFTER_DISTRICT);
     clearValidationErrors();
-    setSessionState("loading", "Reading District options from Bhoomi...");
+    setSessionState("loading", "Reading District options...");
 
     chrome.runtime.sendMessage(
       { type: MSG.GET_DISTRICT_OPTIONS },
@@ -253,9 +292,9 @@
         if (chrome.runtime.lastError || !response) {
           loadedDistricts = [];
           setSelectPlaceholder(ui.districtSelect, "Failed to load districts", true);
-          ui.districtError.textContent = "Unable to read District dropdown from portal.";
-          setSessionState("error", "Could not read District options from Bhoomi.");
-          appendLog("Failed to load District options from portal.", "error");
+          ui.districtError.textContent = "Unable to read District dropdown.";
+          setSessionState("error", "Could not read District options.");
+          appendLog("Failed to load District options.", "error");
           return;
         }
 
@@ -263,17 +302,15 @@
           loadedDistricts = [];
           const placeholder =
             response.code === "OLD_YEAR_INACTIVE"
-              ? "Select Old Year tab on Bhoomi"
+              ? "Select Old Year tab on portal"
               : "Failed to load districts";
           setSelectPlaceholder(ui.districtSelect, placeholder, true);
 
           if (response.code === "OLD_YEAR_INACTIVE") {
-            setSessionState(
-              "idle",
-              "Connected to Bhoomi. Select the Old Year tab on the portal."
-            );
+            setSessionState("idle", "Select the Old Year tab on the portal.");
           } else {
-            ui.districtError.textContent = response.message || "Error loading districts.";
+            ui.districtError.textContent =
+              response.message || "Error loading districts.";
             setSessionState("error", response.message || "Error loading districts.");
             appendLog(response.message || "Error loading District options.", "error");
           }
@@ -283,19 +320,227 @@
         loadedDistricts = Array.isArray(response.options) ? response.options : [];
         if (loadedDistricts.length === 0) {
           setSelectPlaceholder(ui.districtSelect, "No districts available", true);
-          setSessionState("error", "No District options found on Bhoomi.");
-          appendLog("District dropdown on Bhoomi had no options.", "warn");
+          setSessionState("error", "No District options found.");
+          appendLog("District dropdown had no options.", "warn");
           return;
         }
 
-        populateDistrictSelect(loadedDistricts);
+        populateSelectOptions(
+          ui.districtSelect,
+          "Select District",
+          loadedDistricts
+        );
         void loadTabDraft(activeTabId);
+
+        const suffix =
+          portalMode === "mock"
+            ? "Select District to load Taluk options."
+            : "Live automation disabled until portal permission is confirmed.";
         setSessionState(
           "idle",
-          "Loaded " + loadedDistricts.length + " districts. Dependent cascading starts in Stage 4."
+          "Loaded " + loadedDistricts.length + " districts. " + suffix
         );
         appendLog(
           "Loaded " + loadedDistricts.length + " District options (read-only)."
+        );
+      }
+    );
+  }
+
+  function handleDistrictChange() {
+    clearValidationErrors();
+    clearDownstreamControls(DOWNSTREAM_AFTER_DISTRICT);
+    latestTalukRequestId += 1;
+
+    const selected = readSelectedOptionMeta(ui.districtSelect);
+    void saveTabDraft(readDraftValues());
+
+    if (!selected) {
+      latestDistrictRequestId += 1;
+      setSessionState("idle", "Select District to continue.");
+      return;
+    }
+
+    if (portalMode !== "mock") {
+      setSessionState(
+        "idle",
+        "Live portal automation is disabled until permission is confirmed."
+      );
+      appendLog(
+        "District selected locally; live Bhoomi automation is disabled.",
+        "warn"
+      );
+      return;
+    }
+
+    latestDistrictRequestId += 1;
+    const requestId = latestDistrictRequestId;
+    const targetTabId = activeTabId;
+
+    ui.districtSelect.disabled = true;
+    setSelectPlaceholder(ui.talukSelect, "Loading taluks...", true);
+    setSessionState(
+      "configuring",
+      "Selecting District and waiting for Taluk options..."
+    );
+
+    chrome.runtime.sendMessage(
+      {
+        type: MSG.SELECT_DISTRICT,
+        tabId: targetTabId,
+        payload: {
+          requestId,
+          index: selected.index,
+          text: selected.text,
+          value: selected.value
+        }
+      },
+      (response) => {
+        if (requestId !== latestDistrictRequestId || targetTabId !== activeTabId) {
+          return;
+        }
+
+        ui.districtSelect.disabled = false;
+
+        if (chrome.runtime.lastError || !response) {
+          setSelectPlaceholder(ui.talukSelect, "Failed to load taluks", true);
+          ui.talukError.textContent = "Failed to communicate with mock page.";
+          setSessionState("error", "Could not load Taluk options.");
+          appendLog("District-to-Taluk update failed (no response).", "error");
+          return;
+        }
+
+        if (!response.ok) {
+          setSelectPlaceholder(ui.talukSelect, "Taluk load failed", true);
+          ui.talukError.textContent = response.message || "Taluk update failed.";
+          setSessionState("error", response.message || "Taluk update failed.");
+          appendLog(response.message || "Taluk update failed.", "error");
+          return;
+        }
+
+        loadedTaluks = Array.isArray(response.talukOptions)
+          ? response.talukOptions
+          : [];
+
+        if (loadedTaluks.length === 0) {
+          setSelectPlaceholder(ui.talukSelect, "No taluks available", true);
+          setSessionState("error", "No Taluk options returned for District.");
+          appendLog("No Taluk options returned for selected District.", "warn");
+          return;
+        }
+
+        populateSelectOptions(ui.talukSelect, "Select Taluk", loadedTaluks);
+        setSessionState(
+          "idle",
+          "Loaded " + loadedTaluks.length + " Taluk options. Select Taluk."
+        );
+        appendLog(
+          "Selected District '" +
+            selected.text +
+            "' and loaded " +
+            loadedTaluks.length +
+            " Taluk options."
+        );
+      }
+    );
+  }
+
+  function handleTalukChange() {
+    clearValidationErrors();
+    clearDownstreamControls(DOWNSTREAM_AFTER_TALUK);
+
+    const selectedDistrict = readSelectedOptionMeta(ui.districtSelect);
+    const selectedTaluk = readSelectedOptionMeta(ui.talukSelect);
+    void saveTabDraft(readDraftValues());
+
+    if (!selectedTaluk) {
+      latestTalukRequestId += 1;
+      setSessionState("idle", "Select Taluk to load Hobli options.");
+      return;
+    }
+
+    if (!selectedDistrict) {
+      setSessionState("error", "Select a valid District before selecting Taluk.");
+      ui.districtError.textContent = "District is required.";
+      return;
+    }
+
+    if (portalMode !== "mock") {
+      setSessionState(
+        "idle",
+        "Live portal automation is disabled until permission is confirmed."
+      );
+      return;
+    }
+
+    latestTalukRequestId += 1;
+    const requestId = latestTalukRequestId;
+    const targetTabId = activeTabId;
+
+    ui.districtSelect.disabled = true;
+    ui.talukSelect.disabled = true;
+    setSelectPlaceholder(ui.hobliSelect, "Loading hoblis...", true);
+    setSessionState(
+      "configuring",
+      "Selecting Taluk and waiting for Hobli options..."
+    );
+
+    chrome.runtime.sendMessage(
+      {
+        type: MSG.SELECT_TALUK,
+        tabId: targetTabId,
+        payload: {
+          requestId,
+          district: selectedDistrict,
+          taluk: selectedTaluk
+        }
+      },
+      (response) => {
+        if (requestId !== latestTalukRequestId || targetTabId !== activeTabId) {
+          return;
+        }
+
+        ui.districtSelect.disabled = false;
+        ui.talukSelect.disabled = false;
+
+        if (chrome.runtime.lastError || !response) {
+          setSelectPlaceholder(ui.hobliSelect, "Failed to load hoblis", true);
+          ui.hobliError.textContent = "Failed to communicate with mock page.";
+          setSessionState("error", "Could not load Hobli options.");
+          appendLog("Taluk-to-Hobli update failed (no response).", "error");
+          return;
+        }
+
+        if (!response.ok) {
+          setSelectPlaceholder(ui.hobliSelect, "Hobli load failed", true);
+          ui.hobliError.textContent = response.message || "Hobli update failed.";
+          setSessionState("error", response.message || "Hobli update failed.");
+          appendLog(response.message || "Hobli update failed.", "error");
+          return;
+        }
+
+        loadedHoblis = Array.isArray(response.hobliOptions)
+          ? response.hobliOptions
+          : [];
+
+        if (loadedHoblis.length === 0) {
+          setSelectPlaceholder(ui.hobliSelect, "No hoblis available", true);
+          setSessionState("error", "No Hobli options returned for Taluk.");
+          appendLog("No Hobli options returned for selected Taluk.", "warn");
+          return;
+        }
+
+        populateSelectOptions(ui.hobliSelect, "Select Hobli", loadedHoblis);
+        setSessionState(
+          "idle",
+          "Loaded " + loadedHoblis.length + " Hobli options. Village starts in Stage 4.3."
+        );
+        appendLog(
+          "Selected Taluk '" +
+            selectedTaluk.text +
+            "' and loaded " +
+            loadedHoblis.length +
+            " Hobli options."
         );
       }
     );
@@ -305,26 +550,33 @@
     if (!payload) {
       isPortalConnected = false;
       isOldYearTabActive = false;
+      portalMode = null;
       ui.connectionBadge.textContent = "Unknown";
       ui.connectionBadge.className = "badge badge-neutral";
       ui.connectionMessage.textContent = "Unable to read tab connection status.";
-      setSelectPlaceholder(ui.districtSelect, "Open Bhoomi Service2", true);
-      setSessionState("disconnected", "Open Bhoomi Service2 to begin.");
+      setSelectPlaceholder(ui.districtSelect, "Open Bhoomi or mock fixture", true);
+      clearDownstreamControls(DOWNSTREAM_AFTER_DISTRICT);
+      setSessionState("disconnected", "Open Bhoomi Service2 or mock fixture.");
       return;
     }
 
     const tabChanged = payload.tabId !== activeTabId;
     const oldYearChanged = Boolean(payload.isOldYearActive) !== isOldYearTabActive;
     activeTabId = payload.tabId;
+    portalMode = payload.mode || null;
     isPortalConnected = payload.status === "connected";
     isOldYearTabActive = Boolean(payload.isOldYearActive);
 
     ui.connectionMessage.textContent = payload.message || "";
 
     if (payload.status === "connected") {
-      ui.connectionBadge.textContent = isOldYearTabActive
-        ? "Connected (Old Year)"
-        : "Connected";
+      if (portalMode === "mock") {
+        ui.connectionBadge.textContent = "Mock Fixture";
+      } else {
+        ui.connectionBadge.textContent = isOldYearTabActive
+          ? "Connected (Old Year)"
+          : "Connected";
+      }
       ui.connectionBadge.className = "badge badge-connected";
 
       if (isOldYearTabActive) {
@@ -338,29 +590,26 @@
         }
       } else {
         loadedDistricts = [];
-        setSelectPlaceholder(ui.districtSelect, "Select Old Year tab on Bhoomi", true);
-        setSessionState(
-          "idle",
-          "Connected to Bhoomi. Select the Old Year tab on the portal."
-        );
+        setSelectPlaceholder(ui.districtSelect, "Select Old Year tab", true);
+        clearDownstreamControls(DOWNSTREAM_AFTER_DISTRICT);
+        setSessionState("idle", "Select the Old Year tab on the portal.");
       }
     } else if (payload.status === "script_not_ready") {
       loadedDistricts = [];
       ui.connectionBadge.textContent = "Reload Tab";
       ui.connectionBadge.className = "badge badge-warn";
-      setSelectPlaceholder(ui.districtSelect, "Reload Bhoomi tab", true);
-      setSessionState(
-        "disconnected",
-        "Reload the Bhoomi tab so the extension can connect."
-      );
+      setSelectPlaceholder(ui.districtSelect, "Reload tab", true);
+      clearDownstreamControls(DOWNSTREAM_AFTER_DISTRICT);
+      setSessionState("disconnected", "Reload the tab so the extension can connect.");
     } else {
       loadedDistricts = [];
       ui.connectionBadge.textContent = "Not Connected";
       ui.connectionBadge.className = "badge badge-neutral";
-      setSelectPlaceholder(ui.districtSelect, "Open Bhoomi Service2", true);
+      setSelectPlaceholder(ui.districtSelect, "Open Bhoomi or mock fixture", true);
+      clearDownstreamControls(DOWNSTREAM_AFTER_DISTRICT);
       setSessionState(
         "disconnected",
-        "Open https://landrecords.karnataka.gov.in/Service2/ in the active tab."
+        "Open Bhoomi Service2 or the local mock fixture."
       );
     }
 
@@ -410,12 +659,14 @@
   }
 
   async function handleNewProperty() {
+    latestDistrictRequestId += 1;
+    latestTalukRequestId += 1;
     if (!ui.districtSelect.disabled) {
       ui.districtSelect.selectedIndex = 0;
     }
     ui.surveyNoInput.value = "";
     clearValidationErrors();
-    lockDependentControls();
+    clearDownstreamControls(DOWNSTREAM_AFTER_DISTRICT);
     renderYearProgress(null, 0, 0);
     await clearTabDraft(activeTabId);
 
@@ -424,7 +675,7 @@
     } else if (isPortalConnected) {
       setSessionState("idle", "Cleared. Select the Old Year tab on the portal.");
     } else {
-      setSessionState("disconnected", "Cleared. Open Bhoomi Service2 to connect.");
+      setSessionState("disconnected", "Cleared. Open Bhoomi or mock fixture.");
     }
     appendLog("Session reset for a new property.");
   }
@@ -440,7 +691,9 @@
   });
 
   ui.refreshBtn.addEventListener("click", requestConnectionStatus);
-  ui.districtSelect.addEventListener("change", () => {
+  ui.districtSelect.addEventListener("change", handleDistrictChange);
+  ui.talukSelect.addEventListener("change", handleTalukChange);
+  ui.hobliSelect.addEventListener("change", () => {
     void saveTabDraft(readDraftValues());
   });
   ui.surveyNoInput.addEventListener("input", () => {
@@ -456,7 +709,7 @@
   });
 
   document.addEventListener("DOMContentLoaded", () => {
-    lockDependentControls();
+    clearDownstreamControls(DOWNSTREAM_AFTER_DISTRICT);
     renderYearProgress(null, 0, 0);
     requestConnectionStatus();
   });
