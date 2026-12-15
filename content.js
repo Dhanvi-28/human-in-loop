@@ -1,5 +1,5 @@
 /**
- * Content script for Bhoomi Service2 (read-only) and local mock fixture (Stages 4.1–4.2).
+ * Content script for Bhoomi Service2 (read-only) and local mock fixture (Stages 4.1–5C).
  * Live portal automated selection remains disabled until portal permission is confirmed.
  */
 (function () {
@@ -18,7 +18,8 @@
     SELECT_PERIOD: "SELECT_PERIOD",
     VALIDATE_AND_SELECT_YEAR: "VALIDATE_AND_SELECT_YEAR",
     VALIDATE_SESSION_STATE: "VALIDATE_SESSION_STATE",
-    FETCH_YEAR_DETAILS: "FETCH_YEAR_DETAILS"
+    FETCH_YEAR_DETAILS: "FETCH_YEAR_DETAILS",
+    RESET_MOCK_PORTAL: "RESET_MOCK_PORTAL"
   });
 
   const DEFAULT_WAIT_TIMEOUT_MS = 10000;
@@ -226,6 +227,198 @@
     });
   }
 
+  function waitForElementEnabled(selector, label, timeoutMs) {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      let observer = null;
+      let timer = null;
+
+      function cleanup() {
+        if (observer) {
+          observer.disconnect();
+          observer = null;
+        }
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+      }
+
+      function checkReady() {
+        if (settled) {
+          return;
+        }
+        const el = document.querySelector(selector);
+        if (el && !el.disabled && isElementVisible(selector)) {
+          settled = true;
+          cleanup();
+          resolve(el);
+        }
+      }
+
+      observer = new MutationObserver(checkReady);
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["disabled"]
+      });
+
+      timer = setTimeout(() => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        cleanup();
+        reject(new Error("Timed out waiting for " + label + " to become enabled."));
+      }, timeoutMs);
+
+      checkReady();
+    });
+  }
+
+  function waitForSurveyPostbackSettle(surveyNo, timeoutMs) {
+    return new Promise((resolve) => {
+      let settled = false;
+      let observer = null;
+      let timer = null;
+      let idleTimer = null;
+
+      function finish() {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        if (observer) {
+          observer.disconnect();
+          observer = null;
+        }
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        if (idleTimer) {
+          clearTimeout(idleTimer);
+          idleTimer = null;
+        }
+        resolve();
+      }
+
+      function checkStatus() {
+        const statusEl = document.querySelector("#mock-status");
+        const statusText = statusEl ? (statusEl.textContent || "").trim() : "";
+
+        if (statusText.includes("ready for Go")) {
+          finish();
+          return;
+        }
+
+        if (!statusText.includes("Validating Survey Number")) {
+          if (idleTimer) {
+            clearTimeout(idleTimer);
+          }
+          idleTimer = setTimeout(finish, 30);
+        }
+      }
+
+      observer = new MutationObserver(checkStatus);
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true
+      });
+
+      timer = setTimeout(finish, Math.min(timeoutMs, 1000));
+      setTimeout(checkStatus, 20);
+    });
+  }
+
+  function waitForSelectOrUnavailable({
+    selector,
+    label,
+    unavailableText,
+    prevEl,
+    prevSnapshot,
+    timeoutMs
+  }) {
+    const initialStatusEl = document.querySelector("#mock-status");
+    const initialStatusText = initialStatusEl
+      ? (initialStatusEl.textContent || "").trim()
+      : "";
+    let statusMutated = false;
+
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      let observer = null;
+      let timer = null;
+
+      function cleanup() {
+        if (observer) {
+          observer.disconnect();
+          observer = null;
+        }
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+      }
+
+      function checkState() {
+        if (settled) {
+          return;
+        }
+
+        const currentEl = document.querySelector(selector);
+        if (currentEl && !currentEl.disabled) {
+          const nodeReplaced = currentEl !== prevEl;
+          const optionsChanged = serializeOptions(currentEl) !== prevSnapshot;
+          const options = readOptionsFromSelect(currentEl);
+          if ((nodeReplaced || optionsChanged) && options.length > 0) {
+            settled = true;
+            cleanup();
+            resolve({ found: true, options });
+            return;
+          }
+        }
+
+        const statusEl = document.querySelector("#mock-status");
+        const statusText = statusEl ? (statusEl.textContent || "").trim() : "";
+        if (statusText !== initialStatusText) {
+          statusMutated = true;
+        }
+        if (
+          statusMutated &&
+          unavailableText &&
+          statusText.includes(unavailableText)
+        ) {
+          settled = true;
+          cleanup();
+          resolve({ found: false, message: statusText });
+        }
+      }
+
+      observer = new MutationObserver(checkState);
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: ["disabled"]
+      });
+
+      timer = setTimeout(() => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        cleanup();
+        reject(new Error("Timed out waiting for " + label + " dropdown to update."));
+      }, timeoutMs);
+
+      checkState();
+    });
+  }
+
   async function selectCascadeStep({
     requestId,
     parentChecks,
@@ -286,7 +479,6 @@
       const prevDepEl = document.querySelector(dependentSelector);
       const prevDepSnapshot = serializeOptions(prevDepEl);
 
-      // Select by exact index so duplicate values remain unambiguous.
       targetEl.selectedIndex = targetOption.index;
       targetEl.dispatchEvent(new Event("change", { bubbles: true }));
 
@@ -341,901 +533,6 @@
         requestId: activeId,
         code: timeoutCode,
         message: error.message || "Failed to load " + dependentLabel + " options."
-      };
-    } finally {
-      if (inFlightRequestId === activeId) {
-        inFlightRequestId = null;
-      }
-    }
-  }
-
-  async function selectPostGoStep({
-    payload,
-    parentSelectChecks,
-    targetSelector,
-    targetOption,
-    targetLabel,
-    dependentSelector,
-    dependentLabel,
-    unavailableText,
-    unavailableCode,
-    timeoutCode
-  }) {
-    if (!isLocalMockPage()) {
-      return {
-        ok: false,
-        code: "LIVE_AUTOMATION_DISABLED",
-        message:
-          "Automated selection on the live Bhoomi portal is disabled until portal permission is confirmed."
-      };
-    }
-
-    if (inFlightRequestId !== null) {
-      return {
-        ok: false,
-        code: "OPERATION_IN_FLIGHT",
-        message: "Another selection operation is already in progress."
-      };
-    }
-
-    const activeId = (payload && payload.requestId) || Date.now();
-    inFlightRequestId = activeId;
-
-    try {
-      const surveyNo =
-        payload && typeof payload.surveyNo === "string"
-          ? payload.surveyNo.trim()
-          : "";
-
-      if (!/^\d+$/.test(surveyNo) || Number(surveyNo) <= 0) {
-        return {
-          ok: false,
-          requestId: activeId,
-          code: "INVALID_SURVEY_NUMBER",
-          message: "Enter a valid positive numeric Survey Number."
-        };
-      }
-
-      const locationChecks = [
-        {
-          selector: BHOOMI_CONFIG.OLD_YEAR.district,
-          expected: payload && payload.district,
-          label: "District"
-        },
-        {
-          selector: BHOOMI_CONFIG.OLD_YEAR.taluk,
-          expected: payload && payload.taluk,
-          label: "Taluk"
-        },
-        {
-          selector: BHOOMI_CONFIG.OLD_YEAR.hobli,
-          expected: payload && payload.hobli,
-          label: "Hobli"
-        },
-        {
-          selector: BHOOMI_CONFIG.OLD_YEAR.village,
-          expected: payload && payload.village,
-          label: "Village"
-        }
-      ].concat(parentSelectChecks);
-
-      for (const item of locationChecks) {
-        const check = validateActiveSelection(
-          item.selector,
-          item.expected,
-          item.label
-        );
-        if (!check.ok) {
-          return { ...check, requestId: activeId };
-        }
-      }
-
-      const surveyEl = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.surveyNo);
-      if (
-        !surveyEl ||
-        !isElementVisible(BHOOMI_CONFIG.OLD_YEAR.surveyNo) ||
-        surveyEl.disabled ||
-        String(surveyEl.value).trim() !== surveyNo
-      ) {
-        return {
-          ok: false,
-          requestId: activeId,
-          code: "SURVEY_VALUE_MISMATCH",
-          message: "Survey Number on the page does not match the expected value."
-        };
-      }
-
-      const targetEl = document.querySelector(targetSelector);
-      if (
-        !targetEl ||
-        !isElementVisible(targetSelector) ||
-        targetEl.disabled
-      ) {
-        return {
-          ok: false,
-          requestId: activeId,
-          code: "TARGET_UNAVAILABLE",
-          message: targetLabel + " dropdown is not ready in the current DOM."
-        };
-      }
-
-      const preValidation = validateSelectOption(
-        targetEl,
-        targetOption,
-        targetLabel
-      );
-      if (!preValidation.ok) {
-        return { ...preValidation, requestId: activeId };
-      }
-
-      const prevDepEl = document.querySelector(dependentSelector);
-      const prevDepSnapshot = serializeOptions(prevDepEl);
-
-      targetEl.selectedIndex = targetOption.index;
-      targetEl.dispatchEvent(new Event("change", { bubbles: true }));
-
-      const waitTimeout = (payload && payload.timeoutMs) || DEFAULT_WAIT_TIMEOUT_MS;
-      const depResult = await waitForSelectOrUnavailable({
-        selector: dependentSelector,
-        label: dependentLabel,
-        unavailableText,
-        prevEl: prevDepEl,
-        prevSnapshot: prevDepSnapshot,
-        timeoutMs: waitTimeout
-      });
-
-      if (!depResult.found) {
-        return {
-          ok: false,
-          requestId: activeId,
-          code: unavailableCode,
-          message:
-            depResult.message ||
-            "No " + dependentLabel + " records found for the selected " + targetLabel + "."
-        };
-      }
-
-      for (const item of locationChecks) {
-        const postCheck = validateActiveSelection(
-          item.selector,
-          item.expected,
-          item.label
-        );
-        if (!postCheck.ok) {
-          return {
-            ok: false,
-            requestId: activeId,
-            code: "POST_UPDATE_VALIDATION_FAILED",
-            message:
-              item.label + " selection changed unexpectedly after " + dependentLabel + " update."
-          };
-        }
-      }
-
-      const refreshedSurvey = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.surveyNo);
-      if (!refreshedSurvey || String(refreshedSurvey.value).trim() !== surveyNo) {
-        return {
-          ok: false,
-          requestId: activeId,
-          code: "POST_UPDATE_VALIDATION_FAILED",
-          message:
-            "Survey Number changed unexpectedly after " + dependentLabel + " update."
-        };
-      }
-
-      const postTarget = validateActiveSelection(
-        targetSelector,
-        targetOption,
-        targetLabel
-      );
-      if (!postTarget.ok) {
-        return {
-          ok: false,
-          requestId: activeId,
-          code: "POST_UPDATE_VALIDATION_FAILED",
-          message:
-            targetLabel + " selection could not be verified after " + dependentLabel + " update."
-        };
-      }
-
-      return {
-        ok: true,
-        requestId: activeId,
-        options: depResult.options
-      };
-    } catch (error) {
-      return {
-        ok: false,
-        requestId: activeId,
-        code: timeoutCode,
-        message:
-          error.message ||
-          "Timed out waiting for " + dependentLabel + " dropdown to update."
-      };
-    } finally {
-      if (inFlightRequestId === activeId) {
-        inFlightRequestId = null;
-      }
-    }
-  }
-
-  async function handleSelectSurnoc(payload) {
-    const result = await selectPostGoStep({
-      payload,
-      parentSelectChecks: [],
-      targetSelector: BHOOMI_CONFIG.OLD_YEAR.surnoc,
-      targetOption: payload && payload.surnoc,
-      targetLabel: "Surnoc",
-      dependentSelector: BHOOMI_CONFIG.OLD_YEAR.hissa,
-      dependentLabel: "Hissa",
-      unavailableText: "No Hissa records found",
-      unavailableCode: "HISSA_UNAVAILABLE",
-      timeoutCode: "HISSA_LOAD_TIMEOUT"
-    });
-    if (result.ok) {
-      return { ...result, hissaOptions: result.options };
-    }
-    return result;
-  }
-
-  async function handleSelectHissa(payload) {
-    const result = await selectPostGoStep({
-      payload,
-      parentSelectChecks: [
-        {
-          selector: BHOOMI_CONFIG.OLD_YEAR.surnoc,
-          expected: payload && payload.surnoc,
-          label: "Surnoc"
-        }
-      ],
-      targetSelector: BHOOMI_CONFIG.OLD_YEAR.hissa,
-      targetOption: payload && payload.hissa,
-      targetLabel: "Hissa",
-      dependentSelector: BHOOMI_CONFIG.OLD_YEAR.period,
-      dependentLabel: "Period",
-      unavailableText: "No Period records found",
-      unavailableCode: "PERIOD_UNAVAILABLE",
-      timeoutCode: "PERIOD_LOAD_TIMEOUT"
-    });
-    if (result.ok) {
-      return { ...result, periodOptions: result.options };
-    }
-    return result;
-  }
-
-  function parseStartYear(label) {
-    const match = String(label || "").match(/(\d{4})/);
-    return match ? Number(match[1]) : Number.MAX_SAFE_INTEGER;
-  }
-
-  function sortYearsChronologically(rawOptions) {
-    return rawOptions.slice().sort((a, b) => {
-      const yearA = parseStartYear(a.text);
-      const yearB = parseStartYear(b.text);
-      if (yearA !== yearB) {
-        return yearA - yearB;
-      }
-      return a.index - b.index;
-    });
-  }
-
-  async function handleSelectPeriod(payload) {
-    const result = await selectPostGoStep({
-      payload,
-      parentSelectChecks: [
-        {
-          selector: BHOOMI_CONFIG.OLD_YEAR.surnoc,
-          expected: payload && payload.surnoc,
-          label: "Surnoc"
-        },
-        {
-          selector: BHOOMI_CONFIG.OLD_YEAR.hissa,
-          expected: payload && payload.hissa,
-          label: "Hissa"
-        }
-      ],
-      targetSelector: BHOOMI_CONFIG.OLD_YEAR.period,
-      targetOption: payload && payload.period,
-      targetLabel: "Period",
-      dependentSelector: BHOOMI_CONFIG.OLD_YEAR.year,
-      dependentLabel: "Year",
-      unavailableText: "No Year records found",
-      unavailableCode: "YEAR_UNAVAILABLE",
-      timeoutCode: "YEAR_LOAD_TIMEOUT"
-    });
-    if (result.ok) {
-      return {
-        ...result,
-        yearOptions: sortYearsChronologically(result.options)
-      };
-    }
-    return result;
-  }
-
-  function validateFullPropertyConfig(config) {
-    if (!config) {
-      return {
-        ok: false,
-        code: "INVALID_PROPERTY_CONFIG",
-        message: "Missing property configuration."
-      };
-    }
-
-    const surveyNo =
-      typeof config.surveyNo === "string" ? config.surveyNo.trim() : "";
-    if (!/^\d+$/.test(surveyNo) || Number(surveyNo) <= 0) {
-      return {
-        ok: false,
-        code: "INVALID_SURVEY_NUMBER",
-        message: "Invalid Survey Number in property configuration."
-      };
-    }
-
-    const checks = [
-      { selector: BHOOMI_CONFIG.OLD_YEAR.district, expected: config.district, label: "District" },
-      { selector: BHOOMI_CONFIG.OLD_YEAR.taluk, expected: config.taluk, label: "Taluk" },
-      { selector: BHOOMI_CONFIG.OLD_YEAR.hobli, expected: config.hobli, label: "Hobli" },
-      { selector: BHOOMI_CONFIG.OLD_YEAR.village, expected: config.village, label: "Village" },
-      { selector: BHOOMI_CONFIG.OLD_YEAR.surnoc, expected: config.surnoc, label: "Surnoc" },
-      { selector: BHOOMI_CONFIG.OLD_YEAR.hissa, expected: config.hissa, label: "Hissa" },
-      { selector: BHOOMI_CONFIG.OLD_YEAR.period, expected: config.period, label: "Period" }
-    ];
-
-    for (const item of checks) {
-      const check = validateActiveSelection(item.selector, item.expected, item.label);
-      if (!check.ok) {
-        return check;
-      }
-    }
-
-    const surveyEl = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.surveyNo);
-    if (
-      !surveyEl ||
-      !isElementVisible(BHOOMI_CONFIG.OLD_YEAR.surveyNo) ||
-      surveyEl.disabled ||
-      String(surveyEl.value).trim() !== surveyNo
-    ) {
-      return {
-        ok: false,
-        code: "SURVEY_VALUE_MISMATCH",
-        message: "Survey Number on the page does not match the session configuration."
-      };
-    }
-
-    return { ok: true };
-  }
-
-  function validateYearQueueMatchesDom(expectedYears) {
-    const yearEl = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.year);
-    if (!yearEl || !isElementVisible(BHOOMI_CONFIG.OLD_YEAR.year) || yearEl.disabled) {
-      return {
-        ok: false,
-        code: "YEAR_DROPDOWN_UNAVAILABLE",
-        message: "Year dropdown is not enabled on the page."
-      };
-    }
-
-    if (!Array.isArray(expectedYears) || expectedYears.length === 0) {
-      return {
-        ok: false,
-        code: "YEAR_OPTIONS_EMPTY",
-        message: "No available years provided for session validation."
-      };
-    }
-
-    const domYears = sortYearsChronologically(readOptionsFromSelect(yearEl));
-    if (domYears.length !== expectedYears.length) {
-      return {
-        ok: false,
-        code: "YEAR_OPTIONS_CHANGED",
-        message: "Available Year options on the page have changed."
-      };
-    }
-
-    for (let i = 0; i < expectedYears.length; i += 1) {
-      const exp = expectedYears[i];
-      const act = domYears[i];
-      if (
-        !exp ||
-        exp.index !== act.index ||
-        exp.text !== act.text ||
-        exp.value !== act.value
-      ) {
-        return {
-          ok: false,
-          code: "YEAR_OPTIONS_CHANGED",
-          message: "Available Year options on the page no longer match the session."
-        };
-      }
-    }
-
-    return { ok: true, yearEl };
-  }
-
-  function waitForYearSelectionComplete(targetYear, prevYearEl, timeoutMs) {
-    const initialStatusEl = document.querySelector("#mock-status");
-    const initialStatusText = initialStatusEl
-      ? (initialStatusEl.textContent || "").trim()
-      : "";
-    let statusMutated = false;
-
-    return new Promise((resolve, reject) => {
-      let settled = false;
-      let observer = null;
-      let timer = null;
-
-      function cleanup() {
-        if (observer) {
-          observer.disconnect();
-          observer = null;
-        }
-        if (timer) {
-          clearTimeout(timer);
-          timer = null;
-        }
-      }
-
-      function checkReady() {
-        if (settled) {
-          return;
-        }
-
-        const statusEl = document.querySelector("#mock-status");
-        const statusText = statusEl ? (statusEl.textContent || "").trim() : "";
-        if (statusText !== initialStatusText) {
-          statusMutated = true;
-        }
-
-        const currentYearEl = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.year);
-        const fetchBtn = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.fetchButton);
-
-        const yearReady =
-          currentYearEl &&
-          !currentYearEl.disabled &&
-          currentYearEl.selectedIndex === targetYear.index;
-        const fetchReady = fetchBtn && !fetchBtn.disabled;
-        const postbackFinished =
-          currentYearEl !== prevYearEl ||
-          (statusMutated && statusText.includes("Ready to Fetch"));
-
-        if (yearReady && fetchReady && postbackFinished) {
-          settled = true;
-          cleanup();
-          resolve();
-        }
-      }
-
-      observer = new MutationObserver(checkReady);
-      observer.observe(document.body, {
-        childList: true,
-        subtree: true,
-        characterData: true,
-        attributes: true,
-        attributeFilter: ["disabled"]
-      });
-
-      timer = setTimeout(() => {
-        if (settled) {
-          return;
-        }
-        settled = true;
-        cleanup();
-        reject(new Error("Timed out waiting for Year selection postback to complete."));
-      }, timeoutMs);
-
-      checkReady();
-    });
-  }
-
-  async function handleValidateAndSelectYear(payload) {
-    if (!isLocalMockPage()) {
-      return {
-        ok: false,
-        code: "LIVE_AUTOMATION_DISABLED",
-        message:
-          "Automated selection on the live Bhoomi portal is disabled until portal permission is confirmed."
-      };
-    }
-
-    if (inFlightRequestId !== null) {
-      return {
-        ok: false,
-        code: "OPERATION_IN_FLIGHT",
-        message: "Another operation is already in progress."
-      };
-    }
-
-    const activeId = (payload && payload.requestId) || Date.now();
-    inFlightRequestId = activeId;
-
-    try {
-      const configCheck = validateFullPropertyConfig(
-        payload && payload.propertyConfig
-      );
-      if (!configCheck.ok) {
-        return { ...configCheck, requestId: activeId };
-      }
-
-      const queueCheck = validateYearQueueMatchesDom(
-        payload && payload.availableYears
-      );
-      if (!queueCheck.ok) {
-        return { ...queueCheck, requestId: activeId };
-      }
-
-      const yearEl = queueCheck.yearEl;
-      const targetYear = payload && payload.targetYear;
-      const targetCheck = validateSelectOption(yearEl, targetYear, "Year");
-      if (!targetCheck.ok) {
-        return { ...targetCheck, requestId: activeId };
-      }
-
-      const prevYearEl = yearEl;
-      yearEl.selectedIndex = targetYear.index;
-      yearEl.dispatchEvent(new Event("change", { bubbles: true }));
-
-      const waitTimeout = (payload && payload.timeoutMs) || DEFAULT_WAIT_TIMEOUT_MS;
-      await waitForYearSelectionComplete(targetYear, prevYearEl, waitTimeout);
-
-      const postConfigCheck = validateFullPropertyConfig(
-        payload && payload.propertyConfig
-      );
-      if (!postConfigCheck.ok) {
-        return {
-          ok: false,
-          requestId: activeId,
-          code: "POST_UPDATE_VALIDATION_FAILED",
-          message:
-            postConfigCheck.message ||
-            "Property configuration changed unexpectedly after Year selection."
-        };
-      }
-
-      const postYearCheck = validateActiveSelection(
-        BHOOMI_CONFIG.OLD_YEAR.year,
-        targetYear,
-        "Year"
-      );
-      if (!postYearCheck.ok) {
-        return {
-          ok: false,
-          requestId: activeId,
-          code: "POST_UPDATE_VALIDATION_FAILED",
-          message: "Year selection could not be verified after postback."
-        };
-      }
-
-      const fetchBtn = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.fetchButton);
-      if (!fetchBtn || fetchBtn.disabled) {
-        return {
-          ok: false,
-          requestId: activeId,
-          code: "FETCH_BUTTON_DISABLED",
-          message: "Fetch details button did not become enabled after Year selection."
-        };
-      }
-
-      return {
-        ok: true,
-        requestId: activeId,
-        selectedYear: targetYear
-      };
-    } catch (error) {
-      return {
-        ok: false,
-        requestId: activeId,
-        code: "YEAR_SELECT_TIMEOUT",
-        message: error.message || "Timed out waiting for Year selection."
-      };
-    } finally {
-      if (inFlightRequestId === activeId) {
-        inFlightRequestId = null;
-      }
-    }
-  }
-
-  function handleValidateSessionState(payload) {
-    if (!isLocalMockPage()) {
-      return {
-        ok: false,
-        code: "LIVE_AUTOMATION_DISABLED",
-        message: "Live portal automation is disabled."
-      };
-    }
-
-    const configCheck = validateFullPropertyConfig(
-      payload && payload.propertyConfig
-    );
-    if (!configCheck.ok) {
-      return configCheck;
-    }
-
-    const queueCheck = validateYearQueueMatchesDom(
-      payload && payload.availableYears
-    );
-    if (!queueCheck.ok) {
-      return queueCheck;
-    }
-
-    const targetYear = payload && payload.targetYear;
-    let isYearSelectedOnPage = false;
-    if (targetYear) {
-      const yearCheck = validateActiveSelection(
-        BHOOMI_CONFIG.OLD_YEAR.year,
-        targetYear,
-        "Year"
-      );
-      isYearSelectedOnPage = yearCheck.ok;
-    }
-
-    const fetchBtn = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.fetchButton);
-    const isFetchReady = Boolean(fetchBtn && !fetchBtn.disabled);
-
-    return {
-      ok: true,
-      isYearSelectedOnPage,
-      isFetchReady
-    };
-  }
-
-  function waitForFetchResult({
-    prevTableEl,
-    initialStatusText,
-    initialResultMsg,
-    timeoutMs
-  }) {
-    let statusMutated = false;
-    let resultMsgMutated = false;
-
-    return new Promise((resolve, reject) => {
-      let settled = false;
-      let observer = null;
-      let timer = null;
-
-      function cleanup() {
-        if (observer) {
-          observer.disconnect();
-          observer = null;
-        }
-        if (timer) {
-          clearTimeout(timer);
-          timer = null;
-        }
-      }
-
-      function checkOutcome() {
-        if (settled) {
-          return;
-        }
-
-        const statusEl = document.querySelector("#mock-status");
-        const statusText = statusEl ? (statusEl.textContent || "").trim() : "";
-        if (statusText !== initialStatusText) {
-          statusMutated = true;
-        }
-
-        const msgEl = document.querySelector("#result-message");
-        const msgText = msgEl ? (msgEl.textContent || "").trim() : "";
-        if (msgText !== initialResultMsg) {
-          resultMsgMutated = true;
-        }
-
-        if (
-          (statusMutated && statusText.includes("Fetch failed")) ||
-          (resultMsgMutated && msgText.includes("Request failed"))
-        ) {
-          settled = true;
-          cleanup();
-          resolve({
-            outcome: "error",
-            code: "FETCH_FAILED",
-            message: msgText || statusText || "Fetch details request failed."
-          });
-          return;
-        }
-
-        if (
-          (statusMutated && statusText.includes("No records found")) ||
-          (resultMsgMutated && msgText.includes("No records found"))
-        ) {
-          settled = true;
-          cleanup();
-          resolve({
-            outcome: "no_records",
-            message: msgText || statusText || "No records found for selected Year."
-          });
-          return;
-        }
-
-        const currentTableEl = document.querySelector(
-          BHOOMI_CONFIG.OLD_YEAR.resultTable
-        );
-        const tableReplaced = Boolean(
-          currentTableEl &&
-            currentTableEl !== prevTableEl &&
-            isElementVisible(BHOOMI_CONFIG.OLD_YEAR.resultTable)
-        );
-
-        if (tableReplaced && statusMutated && statusText.includes("Loaded")) {
-          settled = true;
-          cleanup();
-          resolve({
-            outcome: "success",
-            message: statusText
-          });
-        }
-      }
-
-      observer = new MutationObserver(checkOutcome);
-      observer.observe(document.body, {
-        childList: true,
-        subtree: true,
-        characterData: true,
-        attributes: true,
-        attributeFilter: ["style", "disabled"]
-      });
-
-      timer = setTimeout(() => {
-        if (settled) {
-          return;
-        }
-        settled = true;
-        cleanup();
-        reject(new Error("Timed out waiting for Fetch details result."));
-      }, timeoutMs);
-
-      checkOutcome();
-    });
-  }
-
-  async function handleFetchYearDetails(payload) {
-    if (!isLocalMockPage()) {
-      return {
-        ok: false,
-        code: "LIVE_AUTOMATION_DISABLED",
-        message:
-          "Automated fetching on the live Bhoomi portal is disabled until portal permission is confirmed."
-      };
-    }
-
-    if (inFlightRequestId !== null) {
-      return {
-        ok: false,
-        code: "OPERATION_IN_FLIGHT",
-        message: "Another fetch or selection operation is already in progress."
-      };
-    }
-
-    const activeId = (payload && payload.requestId) || Date.now();
-    inFlightRequestId = activeId;
-
-    try {
-      const configCheck = validateFullPropertyConfig(
-        payload && payload.propertyConfig
-      );
-      if (!configCheck.ok) {
-        return { ...configCheck, requestId: activeId };
-      }
-
-      const queueCheck = validateYearQueueMatchesDom(
-        payload && payload.availableYears
-      );
-      if (!queueCheck.ok) {
-        return { ...queueCheck, requestId: activeId };
-      }
-
-      const yearEl = queueCheck.yearEl;
-      const targetYear = payload && payload.targetYear;
-      const targetCheck = validateSelectOption(yearEl, targetYear, "Year");
-      if (!targetCheck.ok) {
-        return { ...targetCheck, requestId: activeId };
-      }
-
-      const waitTimeout = (payload && payload.timeoutMs) || DEFAULT_WAIT_TIMEOUT_MS;
-
-      if (yearEl.selectedIndex !== targetYear.index) {
-        const prevYearEl = yearEl;
-        yearEl.selectedIndex = targetYear.index;
-        yearEl.dispatchEvent(new Event("change", { bubbles: true }));
-        await waitForYearSelectionComplete(targetYear, prevYearEl, waitTimeout);
-      }
-
-      const preFetchConfig = validateFullPropertyConfig(
-        payload && payload.propertyConfig
-      );
-      if (!preFetchConfig.ok) {
-        return { ...preFetchConfig, requestId: activeId };
-      }
-
-      const preFetchYear = validateActiveSelection(
-        BHOOMI_CONFIG.OLD_YEAR.year,
-        targetYear,
-        "Year"
-      );
-      if (!preFetchYear.ok) {
-        return { ...preFetchYear, requestId: activeId };
-      }
-
-      const fetchBtn = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.fetchButton);
-      if (
-        !fetchBtn ||
-        !isElementVisible(BHOOMI_CONFIG.OLD_YEAR.fetchButton) ||
-        fetchBtn.disabled
-      ) {
-        return {
-          ok: false,
-          requestId: activeId,
-          code: "FETCH_BUTTON_DISABLED",
-          message: "Fetch details button is not enabled."
-        };
-      }
-
-      // Capture baseline before triggering Fetch details.
-      const prevTableEl = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.resultTable);
-      const statusEl = document.querySelector("#mock-status");
-      const msgEl = document.querySelector("#result-message");
-      const initialStatusText = statusEl ? (statusEl.textContent || "").trim() : "";
-      const initialResultMsg = msgEl ? (msgEl.textContent || "").trim() : "";
-
-      fetchBtn.click();
-
-      const result = await waitForFetchResult({
-        prevTableEl,
-        initialStatusText,
-        initialResultMsg,
-        timeoutMs: waitTimeout
-      });
-
-      const postConfig = validateFullPropertyConfig(
-        payload && payload.propertyConfig
-      );
-      if (!postConfig.ok) {
-        return {
-          ok: false,
-          requestId: activeId,
-          code: "POST_UPDATE_VALIDATION_FAILED",
-          message:
-            postConfig.message ||
-            "Property configuration changed unexpectedly during fetch."
-        };
-      }
-
-      const postYear = validateActiveSelection(
-        BHOOMI_CONFIG.OLD_YEAR.year,
-        targetYear,
-        "Year"
-      );
-      if (!postYear.ok) {
-        return {
-          ok: false,
-          requestId: activeId,
-          code: "POST_UPDATE_VALIDATION_FAILED",
-          message: "Selected Year changed unexpectedly during fetch."
-        };
-      }
-
-      if (result.outcome === "error") {
-        return {
-          ok: false,
-          requestId: activeId,
-          code: result.code || "FETCH_FAILED",
-          message: result.message
-        };
-      }
-
-      return {
-        ok: true,
-        requestId: activeId,
-        outcome: result.outcome,
-        selectedYear: targetYear,
-        message: result.message
-      };
-    } catch (error) {
-      return {
-        ok: false,
-        requestId: activeId,
-        code: "FETCH_TIMEOUT",
-        message: error.message || "Timed out waiting for Fetch details result."
       };
     } finally {
       if (inFlightRequestId === activeId) {
@@ -1310,56 +607,6 @@
       return { ...result, villageOptions: result.options };
     }
     return result;
-  }
-
-  function waitForElementEnabled(selector, label, timeoutMs) {
-    return new Promise((resolve, reject) => {
-      let settled = false;
-      let observer = null;
-      let timer = null;
-
-      function cleanup() {
-        if (observer) {
-          observer.disconnect();
-          observer = null;
-        }
-        if (timer) {
-          clearTimeout(timer);
-          timer = null;
-        }
-      }
-
-      function checkReady() {
-        if (settled) {
-          return;
-        }
-        const el = document.querySelector(selector);
-        if (el && !el.disabled && isElementVisible(selector)) {
-          settled = true;
-          cleanup();
-          resolve(el);
-        }
-      }
-
-      observer = new MutationObserver(checkReady);
-      observer.observe(document.body, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-        attributeFilter: ["disabled"]
-      });
-
-      timer = setTimeout(() => {
-        if (settled) {
-          return;
-        }
-        settled = true;
-        cleanup();
-        reject(new Error("Timed out waiting for " + label + " to become enabled."));
-      }, timeoutMs);
-
-      checkReady();
-    });
   }
 
   async function handleSelectVillage(payload) {
@@ -1493,1046 +740,6 @@
     }
   }
 
-  async function selectPostGoStep({
-    payload,
-    parentSelectChecks,
-    targetSelector,
-    targetOption,
-    targetLabel,
-    dependentSelector,
-    dependentLabel,
-    unavailableText,
-    unavailableCode,
-    timeoutCode
-  }) {
-    if (!isLocalMockPage()) {
-      return {
-        ok: false,
-        code: "LIVE_AUTOMATION_DISABLED",
-        message:
-          "Automated selection on the live Bhoomi portal is disabled until portal permission is confirmed."
-      };
-    }
-
-    if (inFlightRequestId !== null) {
-      return {
-        ok: false,
-        code: "OPERATION_IN_FLIGHT",
-        message: "Another selection operation is already in progress."
-      };
-    }
-
-    const activeId = (payload && payload.requestId) || Date.now();
-    inFlightRequestId = activeId;
-
-    try {
-      const surveyNo =
-        payload && typeof payload.surveyNo === "string"
-          ? payload.surveyNo.trim()
-          : "";
-
-      if (!/^\d+$/.test(surveyNo) || Number(surveyNo) <= 0) {
-        return {
-          ok: false,
-          requestId: activeId,
-          code: "INVALID_SURVEY_NUMBER",
-          message: "Enter a valid positive numeric Survey Number."
-        };
-      }
-
-      const locationChecks = [
-        {
-          selector: BHOOMI_CONFIG.OLD_YEAR.district,
-          expected: payload && payload.district,
-          label: "District"
-        },
-        {
-          selector: BHOOMI_CONFIG.OLD_YEAR.taluk,
-          expected: payload && payload.taluk,
-          label: "Taluk"
-        },
-        {
-          selector: BHOOMI_CONFIG.OLD_YEAR.hobli,
-          expected: payload && payload.hobli,
-          label: "Hobli"
-        },
-        {
-          selector: BHOOMI_CONFIG.OLD_YEAR.village,
-          expected: payload && payload.village,
-          label: "Village"
-        }
-      ].concat(parentSelectChecks);
-
-      for (const item of locationChecks) {
-        const check = validateActiveSelection(
-          item.selector,
-          item.expected,
-          item.label
-        );
-        if (!check.ok) {
-          return { ...check, requestId: activeId };
-        }
-      }
-
-      const surveyEl = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.surveyNo);
-      if (
-        !surveyEl ||
-        !isElementVisible(BHOOMI_CONFIG.OLD_YEAR.surveyNo) ||
-        surveyEl.disabled ||
-        String(surveyEl.value).trim() !== surveyNo
-      ) {
-        return {
-          ok: false,
-          requestId: activeId,
-          code: "SURVEY_VALUE_MISMATCH",
-          message: "Survey Number on the page does not match the expected value."
-        };
-      }
-
-      const targetEl = document.querySelector(targetSelector);
-      if (
-        !targetEl ||
-        !isElementVisible(targetSelector) ||
-        targetEl.disabled
-      ) {
-        return {
-          ok: false,
-          requestId: activeId,
-          code: "TARGET_UNAVAILABLE",
-          message: targetLabel + " dropdown is not ready in the current DOM."
-        };
-      }
-
-      const preValidation = validateSelectOption(
-        targetEl,
-        targetOption,
-        targetLabel
-      );
-      if (!preValidation.ok) {
-        return { ...preValidation, requestId: activeId };
-      }
-
-      const prevDepEl = document.querySelector(dependentSelector);
-      const prevDepSnapshot = serializeOptions(prevDepEl);
-
-      targetEl.selectedIndex = targetOption.index;
-      targetEl.dispatchEvent(new Event("change", { bubbles: true }));
-
-      const waitTimeout = (payload && payload.timeoutMs) || DEFAULT_WAIT_TIMEOUT_MS;
-      const depResult = await waitForSelectOrUnavailable({
-        selector: dependentSelector,
-        label: dependentLabel,
-        unavailableText,
-        prevEl: prevDepEl,
-        prevSnapshot: prevDepSnapshot,
-        timeoutMs: waitTimeout
-      });
-
-      if (!depResult.found) {
-        return {
-          ok: false,
-          requestId: activeId,
-          code: unavailableCode,
-          message:
-            depResult.message ||
-            "No " + dependentLabel + " records found for the selected " + targetLabel + "."
-        };
-      }
-
-      for (const item of locationChecks) {
-        const postCheck = validateActiveSelection(
-          item.selector,
-          item.expected,
-          item.label
-        );
-        if (!postCheck.ok) {
-          return {
-            ok: false,
-            requestId: activeId,
-            code: "POST_UPDATE_VALIDATION_FAILED",
-            message:
-              item.label + " selection changed unexpectedly after " + dependentLabel + " update."
-          };
-        }
-      }
-
-      const refreshedSurvey = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.surveyNo);
-      if (!refreshedSurvey || String(refreshedSurvey.value).trim() !== surveyNo) {
-        return {
-          ok: false,
-          requestId: activeId,
-          code: "POST_UPDATE_VALIDATION_FAILED",
-          message:
-            "Survey Number changed unexpectedly after " + dependentLabel + " update."
-        };
-      }
-
-      const postTarget = validateActiveSelection(
-        targetSelector,
-        targetOption,
-        targetLabel
-      );
-      if (!postTarget.ok) {
-        return {
-          ok: false,
-          requestId: activeId,
-          code: "POST_UPDATE_VALIDATION_FAILED",
-          message:
-            targetLabel + " selection could not be verified after " + dependentLabel + " update."
-        };
-      }
-
-      return {
-        ok: true,
-        requestId: activeId,
-        options: depResult.options
-      };
-    } catch (error) {
-      return {
-        ok: false,
-        requestId: activeId,
-        code: timeoutCode,
-        message:
-          error.message ||
-          "Timed out waiting for " + dependentLabel + " dropdown to update."
-      };
-    } finally {
-      if (inFlightRequestId === activeId) {
-        inFlightRequestId = null;
-      }
-    }
-  }
-
-  async function handleSelectSurnoc(payload) {
-    const result = await selectPostGoStep({
-      payload,
-      parentSelectChecks: [],
-      targetSelector: BHOOMI_CONFIG.OLD_YEAR.surnoc,
-      targetOption: payload && payload.surnoc,
-      targetLabel: "Surnoc",
-      dependentSelector: BHOOMI_CONFIG.OLD_YEAR.hissa,
-      dependentLabel: "Hissa",
-      unavailableText: "No Hissa records found",
-      unavailableCode: "HISSA_UNAVAILABLE",
-      timeoutCode: "HISSA_LOAD_TIMEOUT"
-    });
-    if (result.ok) {
-      return { ...result, hissaOptions: result.options };
-    }
-    return result;
-  }
-
-  async function handleSelectHissa(payload) {
-    const result = await selectPostGoStep({
-      payload,
-      parentSelectChecks: [
-        {
-          selector: BHOOMI_CONFIG.OLD_YEAR.surnoc,
-          expected: payload && payload.surnoc,
-          label: "Surnoc"
-        }
-      ],
-      targetSelector: BHOOMI_CONFIG.OLD_YEAR.hissa,
-      targetOption: payload && payload.hissa,
-      targetLabel: "Hissa",
-      dependentSelector: BHOOMI_CONFIG.OLD_YEAR.period,
-      dependentLabel: "Period",
-      unavailableText: "No Period records found",
-      unavailableCode: "PERIOD_UNAVAILABLE",
-      timeoutCode: "PERIOD_LOAD_TIMEOUT"
-    });
-    if (result.ok) {
-      return { ...result, periodOptions: result.options };
-    }
-    return result;
-  }
-
-  function parseStartYear(label) {
-    const match = String(label || "").match(/(\d{4})/);
-    return match ? Number(match[1]) : Number.MAX_SAFE_INTEGER;
-  }
-
-  function sortYearsChronologically(rawOptions) {
-    return rawOptions.slice().sort((a, b) => {
-      const yearA = parseStartYear(a.text);
-      const yearB = parseStartYear(b.text);
-      if (yearA !== yearB) {
-        return yearA - yearB;
-      }
-      return a.index - b.index;
-    });
-  }
-
-  async function handleSelectPeriod(payload) {
-    const result = await selectPostGoStep({
-      payload,
-      parentSelectChecks: [
-        {
-          selector: BHOOMI_CONFIG.OLD_YEAR.surnoc,
-          expected: payload && payload.surnoc,
-          label: "Surnoc"
-        },
-        {
-          selector: BHOOMI_CONFIG.OLD_YEAR.hissa,
-          expected: payload && payload.hissa,
-          label: "Hissa"
-        }
-      ],
-      targetSelector: BHOOMI_CONFIG.OLD_YEAR.period,
-      targetOption: payload && payload.period,
-      targetLabel: "Period",
-      dependentSelector: BHOOMI_CONFIG.OLD_YEAR.year,
-      dependentLabel: "Year",
-      unavailableText: "No Year records found",
-      unavailableCode: "YEAR_UNAVAILABLE",
-      timeoutCode: "YEAR_LOAD_TIMEOUT"
-    });
-    if (result.ok) {
-      return {
-        ...result,
-        yearOptions: sortYearsChronologically(result.options)
-      };
-    }
-    return result;
-  }
-
-  function validateFullPropertyConfig(config) {
-    if (!config) {
-      return {
-        ok: false,
-        code: "INVALID_PROPERTY_CONFIG",
-        message: "Missing property configuration."
-      };
-    }
-
-    const surveyNo =
-      typeof config.surveyNo === "string" ? config.surveyNo.trim() : "";
-    if (!/^\d+$/.test(surveyNo) || Number(surveyNo) <= 0) {
-      return {
-        ok: false,
-        code: "INVALID_SURVEY_NUMBER",
-        message: "Invalid Survey Number in property configuration."
-      };
-    }
-
-    const checks = [
-      { selector: BHOOMI_CONFIG.OLD_YEAR.district, expected: config.district, label: "District" },
-      { selector: BHOOMI_CONFIG.OLD_YEAR.taluk, expected: config.taluk, label: "Taluk" },
-      { selector: BHOOMI_CONFIG.OLD_YEAR.hobli, expected: config.hobli, label: "Hobli" },
-      { selector: BHOOMI_CONFIG.OLD_YEAR.village, expected: config.village, label: "Village" },
-      { selector: BHOOMI_CONFIG.OLD_YEAR.surnoc, expected: config.surnoc, label: "Surnoc" },
-      { selector: BHOOMI_CONFIG.OLD_YEAR.hissa, expected: config.hissa, label: "Hissa" },
-      { selector: BHOOMI_CONFIG.OLD_YEAR.period, expected: config.period, label: "Period" }
-    ];
-
-    for (const item of checks) {
-      const check = validateActiveSelection(item.selector, item.expected, item.label);
-      if (!check.ok) {
-        return check;
-      }
-    }
-
-    const surveyEl = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.surveyNo);
-    if (
-      !surveyEl ||
-      !isElementVisible(BHOOMI_CONFIG.OLD_YEAR.surveyNo) ||
-      surveyEl.disabled ||
-      String(surveyEl.value).trim() !== surveyNo
-    ) {
-      return {
-        ok: false,
-        code: "SURVEY_VALUE_MISMATCH",
-        message: "Survey Number on the page does not match the session configuration."
-      };
-    }
-
-    return { ok: true };
-  }
-
-  function validateYearQueueMatchesDom(expectedYears) {
-    const yearEl = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.year);
-    if (!yearEl || !isElementVisible(BHOOMI_CONFIG.OLD_YEAR.year) || yearEl.disabled) {
-      return {
-        ok: false,
-        code: "YEAR_DROPDOWN_UNAVAILABLE",
-        message: "Year dropdown is not enabled on the page."
-      };
-    }
-
-    if (!Array.isArray(expectedYears) || expectedYears.length === 0) {
-      return {
-        ok: false,
-        code: "YEAR_OPTIONS_EMPTY",
-        message: "No available years provided for session validation."
-      };
-    }
-
-    const domYears = sortYearsChronologically(readOptionsFromSelect(yearEl));
-    if (domYears.length !== expectedYears.length) {
-      return {
-        ok: false,
-        code: "YEAR_OPTIONS_CHANGED",
-        message: "Available Year options on the page have changed."
-      };
-    }
-
-    for (let i = 0; i < expectedYears.length; i += 1) {
-      const exp = expectedYears[i];
-      const act = domYears[i];
-      if (
-        !exp ||
-        exp.index !== act.index ||
-        exp.text !== act.text ||
-        exp.value !== act.value
-      ) {
-        return {
-          ok: false,
-          code: "YEAR_OPTIONS_CHANGED",
-          message: "Available Year options on the page no longer match the session."
-        };
-      }
-    }
-
-    return { ok: true, yearEl };
-  }
-
-  function waitForYearSelectionComplete(targetYear, prevYearEl, timeoutMs) {
-    const initialStatusEl = document.querySelector("#mock-status");
-    const initialStatusText = initialStatusEl
-      ? (initialStatusEl.textContent || "").trim()
-      : "";
-    let statusMutated = false;
-
-    return new Promise((resolve, reject) => {
-      let settled = false;
-      let observer = null;
-      let timer = null;
-
-      function cleanup() {
-        if (observer) {
-          observer.disconnect();
-          observer = null;
-        }
-        if (timer) {
-          clearTimeout(timer);
-          timer = null;
-        }
-      }
-
-      function checkReady() {
-        if (settled) {
-          return;
-        }
-
-        const statusEl = document.querySelector("#mock-status");
-        const statusText = statusEl ? (statusEl.textContent || "").trim() : "";
-        if (statusText !== initialStatusText) {
-          statusMutated = true;
-        }
-
-        const currentYearEl = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.year);
-        const fetchBtn = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.fetchButton);
-
-        const yearReady =
-          currentYearEl &&
-          !currentYearEl.disabled &&
-          currentYearEl.selectedIndex === targetYear.index;
-        const fetchReady = fetchBtn && !fetchBtn.disabled;
-        const postbackFinished =
-          currentYearEl !== prevYearEl ||
-          (statusMutated && statusText.includes("Ready to Fetch"));
-
-        if (yearReady && fetchReady && postbackFinished) {
-          settled = true;
-          cleanup();
-          resolve();
-        }
-      }
-
-      observer = new MutationObserver(checkReady);
-      observer.observe(document.body, {
-        childList: true,
-        subtree: true,
-        characterData: true,
-        attributes: true,
-        attributeFilter: ["disabled"]
-      });
-
-      timer = setTimeout(() => {
-        if (settled) {
-          return;
-        }
-        settled = true;
-        cleanup();
-        reject(new Error("Timed out waiting for Year selection postback to complete."));
-      }, timeoutMs);
-
-      checkReady();
-    });
-  }
-
-  async function handleValidateAndSelectYear(payload) {
-    if (!isLocalMockPage()) {
-      return {
-        ok: false,
-        code: "LIVE_AUTOMATION_DISABLED",
-        message:
-          "Automated selection on the live Bhoomi portal is disabled until portal permission is confirmed."
-      };
-    }
-
-    if (inFlightRequestId !== null) {
-      return {
-        ok: false,
-        code: "OPERATION_IN_FLIGHT",
-        message: "Another operation is already in progress."
-      };
-    }
-
-    const activeId = (payload && payload.requestId) || Date.now();
-    inFlightRequestId = activeId;
-
-    try {
-      const configCheck = validateFullPropertyConfig(
-        payload && payload.propertyConfig
-      );
-      if (!configCheck.ok) {
-        return { ...configCheck, requestId: activeId };
-      }
-
-      const queueCheck = validateYearQueueMatchesDom(
-        payload && payload.availableYears
-      );
-      if (!queueCheck.ok) {
-        return { ...queueCheck, requestId: activeId };
-      }
-
-      const yearEl = queueCheck.yearEl;
-      const targetYear = payload && payload.targetYear;
-      const targetCheck = validateSelectOption(yearEl, targetYear, "Year");
-      if (!targetCheck.ok) {
-        return { ...targetCheck, requestId: activeId };
-      }
-
-      const prevYearEl = yearEl;
-      yearEl.selectedIndex = targetYear.index;
-      yearEl.dispatchEvent(new Event("change", { bubbles: true }));
-
-      const waitTimeout = (payload && payload.timeoutMs) || DEFAULT_WAIT_TIMEOUT_MS;
-      await waitForYearSelectionComplete(targetYear, prevYearEl, waitTimeout);
-
-      const postConfigCheck = validateFullPropertyConfig(
-        payload && payload.propertyConfig
-      );
-      if (!postConfigCheck.ok) {
-        return {
-          ok: false,
-          requestId: activeId,
-          code: "POST_UPDATE_VALIDATION_FAILED",
-          message:
-            postConfigCheck.message ||
-            "Property configuration changed unexpectedly after Year selection."
-        };
-      }
-
-      const postYearCheck = validateActiveSelection(
-        BHOOMI_CONFIG.OLD_YEAR.year,
-        targetYear,
-        "Year"
-      );
-      if (!postYearCheck.ok) {
-        return {
-          ok: false,
-          requestId: activeId,
-          code: "POST_UPDATE_VALIDATION_FAILED",
-          message: "Year selection could not be verified after postback."
-        };
-      }
-
-      const fetchBtn = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.fetchButton);
-      if (!fetchBtn || fetchBtn.disabled) {
-        return {
-          ok: false,
-          requestId: activeId,
-          code: "FETCH_BUTTON_DISABLED",
-          message: "Fetch details button did not become enabled after Year selection."
-        };
-      }
-
-      return {
-        ok: true,
-        requestId: activeId,
-        selectedYear: targetYear
-      };
-    } catch (error) {
-      return {
-        ok: false,
-        requestId: activeId,
-        code: "YEAR_SELECT_TIMEOUT",
-        message: error.message || "Timed out waiting for Year selection."
-      };
-    } finally {
-      if (inFlightRequestId === activeId) {
-        inFlightRequestId = null;
-      }
-    }
-  }
-
-  function handleValidateSessionState(payload) {
-    if (!isLocalMockPage()) {
-      return {
-        ok: false,
-        code: "LIVE_AUTOMATION_DISABLED",
-        message: "Live portal automation is disabled."
-      };
-    }
-
-    const configCheck = validateFullPropertyConfig(
-      payload && payload.propertyConfig
-    );
-    if (!configCheck.ok) {
-      return configCheck;
-    }
-
-    const queueCheck = validateYearQueueMatchesDom(
-      payload && payload.availableYears
-    );
-    if (!queueCheck.ok) {
-      return queueCheck;
-    }
-
-    const targetYear = payload && payload.targetYear;
-    let isYearSelectedOnPage = false;
-    if (targetYear) {
-      const yearCheck = validateActiveSelection(
-        BHOOMI_CONFIG.OLD_YEAR.year,
-        targetYear,
-        "Year"
-      );
-      isYearSelectedOnPage = yearCheck.ok;
-    }
-
-    const fetchBtn = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.fetchButton);
-    const isFetchReady = Boolean(fetchBtn && !fetchBtn.disabled);
-
-    return {
-      ok: true,
-      isYearSelectedOnPage,
-      isFetchReady
-    };
-  }
-
-  function waitForFetchResult({
-    prevTableEl,
-    initialStatusText,
-    initialResultMsg,
-    timeoutMs
-  }) {
-    let statusMutated = false;
-    let resultMsgMutated = false;
-
-    return new Promise((resolve, reject) => {
-      let settled = false;
-      let observer = null;
-      let timer = null;
-
-      function cleanup() {
-        if (observer) {
-          observer.disconnect();
-          observer = null;
-        }
-        if (timer) {
-          clearTimeout(timer);
-          timer = null;
-        }
-      }
-
-      function checkOutcome() {
-        if (settled) {
-          return;
-        }
-
-        const statusEl = document.querySelector("#mock-status");
-        const statusText = statusEl ? (statusEl.textContent || "").trim() : "";
-        if (statusText !== initialStatusText) {
-          statusMutated = true;
-        }
-
-        const msgEl = document.querySelector("#result-message");
-        const msgText = msgEl ? (msgEl.textContent || "").trim() : "";
-        if (msgText !== initialResultMsg) {
-          resultMsgMutated = true;
-        }
-
-        if (
-          (statusMutated && statusText.includes("Fetch failed")) ||
-          (resultMsgMutated && msgText.includes("Request failed"))
-        ) {
-          settled = true;
-          cleanup();
-          resolve({
-            outcome: "error",
-            code: "FETCH_FAILED",
-            message: msgText || statusText || "Fetch details request failed."
-          });
-          return;
-        }
-
-        if (
-          (statusMutated && statusText.includes("No records found")) ||
-          (resultMsgMutated && msgText.includes("No records found"))
-        ) {
-          settled = true;
-          cleanup();
-          resolve({
-            outcome: "no_records",
-            message: msgText || statusText || "No records found for selected Year."
-          });
-          return;
-        }
-
-        const currentTableEl = document.querySelector(
-          BHOOMI_CONFIG.OLD_YEAR.resultTable
-        );
-        const tableReplaced = Boolean(
-          currentTableEl &&
-            currentTableEl !== prevTableEl &&
-            isElementVisible(BHOOMI_CONFIG.OLD_YEAR.resultTable)
-        );
-
-        if (tableReplaced && statusMutated && statusText.includes("Loaded")) {
-          settled = true;
-          cleanup();
-          resolve({
-            outcome: "success",
-            message: statusText
-          });
-        }
-      }
-
-      observer = new MutationObserver(checkOutcome);
-      observer.observe(document.body, {
-        childList: true,
-        subtree: true,
-        characterData: true,
-        attributes: true,
-        attributeFilter: ["style", "disabled"]
-      });
-
-      timer = setTimeout(() => {
-        if (settled) {
-          return;
-        }
-        settled = true;
-        cleanup();
-        reject(new Error("Timed out waiting for Fetch details result."));
-      }, timeoutMs);
-
-      checkOutcome();
-    });
-  }
-
-  async function handleFetchYearDetails(payload) {
-    if (!isLocalMockPage()) {
-      return {
-        ok: false,
-        code: "LIVE_AUTOMATION_DISABLED",
-        message:
-          "Automated fetching on the live Bhoomi portal is disabled until portal permission is confirmed."
-      };
-    }
-
-    if (inFlightRequestId !== null) {
-      return {
-        ok: false,
-        code: "OPERATION_IN_FLIGHT",
-        message: "Another fetch or selection operation is already in progress."
-      };
-    }
-
-    const activeId = (payload && payload.requestId) || Date.now();
-    inFlightRequestId = activeId;
-
-    try {
-      const configCheck = validateFullPropertyConfig(
-        payload && payload.propertyConfig
-      );
-      if (!configCheck.ok) {
-        return { ...configCheck, requestId: activeId };
-      }
-
-      const queueCheck = validateYearQueueMatchesDom(
-        payload && payload.availableYears
-      );
-      if (!queueCheck.ok) {
-        return { ...queueCheck, requestId: activeId };
-      }
-
-      const yearEl = queueCheck.yearEl;
-      const targetYear = payload && payload.targetYear;
-      const targetCheck = validateSelectOption(yearEl, targetYear, "Year");
-      if (!targetCheck.ok) {
-        return { ...targetCheck, requestId: activeId };
-      }
-
-      const waitTimeout = (payload && payload.timeoutMs) || DEFAULT_WAIT_TIMEOUT_MS;
-
-      if (yearEl.selectedIndex !== targetYear.index) {
-        const prevYearEl = yearEl;
-        yearEl.selectedIndex = targetYear.index;
-        yearEl.dispatchEvent(new Event("change", { bubbles: true }));
-        await waitForYearSelectionComplete(targetYear, prevYearEl, waitTimeout);
-      }
-
-      const preFetchConfig = validateFullPropertyConfig(
-        payload && payload.propertyConfig
-      );
-      if (!preFetchConfig.ok) {
-        return { ...preFetchConfig, requestId: activeId };
-      }
-
-      const preFetchYear = validateActiveSelection(
-        BHOOMI_CONFIG.OLD_YEAR.year,
-        targetYear,
-        "Year"
-      );
-      if (!preFetchYear.ok) {
-        return { ...preFetchYear, requestId: activeId };
-      }
-
-      const fetchBtn = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.fetchButton);
-      if (
-        !fetchBtn ||
-        !isElementVisible(BHOOMI_CONFIG.OLD_YEAR.fetchButton) ||
-        fetchBtn.disabled
-      ) {
-        return {
-          ok: false,
-          requestId: activeId,
-          code: "FETCH_BUTTON_DISABLED",
-          message: "Fetch details button is not enabled."
-        };
-      }
-
-      // Capture baseline before triggering Fetch details.
-      const prevTableEl = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.resultTable);
-      const statusEl = document.querySelector("#mock-status");
-      const msgEl = document.querySelector("#result-message");
-      const initialStatusText = statusEl ? (statusEl.textContent || "").trim() : "";
-      const initialResultMsg = msgEl ? (msgEl.textContent || "").trim() : "";
-
-      fetchBtn.click();
-
-      const result = await waitForFetchResult({
-        prevTableEl,
-        initialStatusText,
-        initialResultMsg,
-        timeoutMs: waitTimeout
-      });
-
-      const postConfig = validateFullPropertyConfig(
-        payload && payload.propertyConfig
-      );
-      if (!postConfig.ok) {
-        return {
-          ok: false,
-          requestId: activeId,
-          code: "POST_UPDATE_VALIDATION_FAILED",
-          message:
-            postConfig.message ||
-            "Property configuration changed unexpectedly during fetch."
-        };
-      }
-
-      const postYear = validateActiveSelection(
-        BHOOMI_CONFIG.OLD_YEAR.year,
-        targetYear,
-        "Year"
-      );
-      if (!postYear.ok) {
-        return {
-          ok: false,
-          requestId: activeId,
-          code: "POST_UPDATE_VALIDATION_FAILED",
-          message: "Selected Year changed unexpectedly during fetch."
-        };
-      }
-
-      if (result.outcome === "error") {
-        return {
-          ok: false,
-          requestId: activeId,
-          code: result.code || "FETCH_FAILED",
-          message: result.message
-        };
-      }
-
-      return {
-        ok: true,
-        requestId: activeId,
-        outcome: result.outcome,
-        selectedYear: targetYear,
-        message: result.message
-      };
-    } catch (error) {
-      return {
-        ok: false,
-        requestId: activeId,
-        code: "FETCH_TIMEOUT",
-        message: error.message || "Timed out waiting for Fetch details result."
-      };
-    } finally {
-      if (inFlightRequestId === activeId) {
-        inFlightRequestId = null;
-      }
-    }
-  }
-
-  function waitForSurveyPostbackSettle(surveyNo, timeoutMs) {
-    return new Promise((resolve) => {
-      let settled = false;
-      let observer = null;
-      let timer = null;
-      let idleTimer = null;
-
-      function finish() {
-        if (settled) {
-          return;
-        }
-        settled = true;
-        if (observer) {
-          observer.disconnect();
-          observer = null;
-        }
-        if (timer) {
-          clearTimeout(timer);
-          timer = null;
-        }
-        if (idleTimer) {
-          clearTimeout(idleTimer);
-          idleTimer = null;
-        }
-        resolve();
-      }
-
-      function checkStatus() {
-        const statusEl = document.querySelector("#mock-status");
-        const statusText = statusEl ? (statusEl.textContent || "").trim() : "";
-
-        if (statusText.includes("ready for Go")) {
-          finish();
-          return;
-        }
-
-        // If no validating state started after the macrotask, settle cleanly.
-        if (!statusText.includes("Validating Survey Number")) {
-          if (idleTimer) {
-            clearTimeout(idleTimer);
-          }
-          idleTimer = setTimeout(finish, 30);
-        }
-      }
-
-      observer = new MutationObserver(checkStatus);
-      observer.observe(document.body, {
-        childList: true,
-        subtree: true,
-        characterData: true
-      });
-
-      timer = setTimeout(finish, Math.min(timeoutMs, 1000));
-
-      // Yield past any inline onchange setTimeout(..., 0) before checking.
-      setTimeout(checkStatus, 20);
-    });
-  }
-
-  function waitForSelectOrUnavailable({
-    selector,
-    label,
-    unavailableText,
-    prevEl,
-    prevSnapshot,
-    timeoutMs
-  }) {
-    const initialStatusEl = document.querySelector("#mock-status");
-    const initialStatusText = initialStatusEl
-      ? (initialStatusEl.textContent || "").trim()
-      : "";
-    let statusMutated = false;
-
-    return new Promise((resolve, reject) => {
-      let settled = false;
-      let observer = null;
-      let timer = null;
-
-      function cleanup() {
-        if (observer) {
-          observer.disconnect();
-          observer = null;
-        }
-        if (timer) {
-          clearTimeout(timer);
-          timer = null;
-        }
-      }
-
-      function checkState() {
-        if (settled) {
-          return;
-        }
-
-        const currentEl = document.querySelector(selector);
-        if (currentEl && !currentEl.disabled) {
-          const nodeReplaced = currentEl !== prevEl;
-          const optionsChanged = serializeOptions(currentEl) !== prevSnapshot;
-          const options = readOptionsFromSelect(currentEl);
-          if ((nodeReplaced || optionsChanged) && options.length > 0) {
-            settled = true;
-            cleanup();
-            resolve({ found: true, options });
-            return;
-          }
-        }
-
-        const statusEl = document.querySelector("#mock-status");
-        const statusText = statusEl ? (statusEl.textContent || "").trim() : "";
-        if (statusText !== initialStatusText) {
-          statusMutated = true;
-        }
-        if (
-          statusMutated &&
-          unavailableText &&
-          statusText.includes(unavailableText)
-        ) {
-          settled = true;
-          cleanup();
-          resolve({ found: false, message: statusText });
-        }
-      }
-
-      observer = new MutationObserver(checkState);
-      observer.observe(document.body, {
-        childList: true,
-        subtree: true,
-        characterData: true,
-        attributes: true,
-        attributeFilter: ["disabled"]
-      });
-
-      timer = setTimeout(() => {
-        if (settled) {
-          return;
-        }
-        settled = true;
-        cleanup();
-        reject(new Error("Timed out waiting for " + label + " dropdown to update."));
-      }, timeoutMs);
-
-      checkState();
-    });
-  }
-
   async function handleLoadPropertyOptions(payload) {
     if (!isLocalMockPage()) {
       return {
@@ -2624,7 +831,6 @@
       const waitTimeout = (payload && payload.timeoutMs) || DEFAULT_WAIT_TIMEOUT_MS;
       await waitForSurveyPostbackSettle(surveyNo, waitTimeout);
 
-      // Re-query and revalidate all selections immediately before clicking GO.
       for (const checkItem of locationChecks) {
         const recheck = validateActiveSelection(
           checkItem.selector,
@@ -2687,8 +893,6 @@
         };
       }
 
-      const surnocOptions = goResult.options;
-
       for (const checkItem of locationChecks) {
         const postCheck = validateActiveSelection(
           checkItem.selector,
@@ -2709,7 +913,7 @@
       return {
         ok: true,
         requestId: activeId,
-        surnocOptions
+        surnocOptions: goResult.options
       };
     } catch (error) {
       return {
@@ -2824,11 +1028,7 @@
       }
 
       const targetEl = document.querySelector(targetSelector);
-      if (
-        !targetEl ||
-        !isElementVisible(targetSelector) ||
-        targetEl.disabled
-      ) {
+      if (!targetEl || !isElementVisible(targetSelector) || targetEl.disabled) {
         return {
           ok: false,
           requestId: activeId,
@@ -3548,7 +1748,6 @@
         };
       }
 
-      // Capture baseline before triggering Fetch details.
       const prevTableEl = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.resultTable);
       const statusEl = document.querySelector("#mock-status");
       const msgEl = document.querySelector("#result-message");
@@ -3622,6 +1821,78 @@
     }
   }
 
+  function handleResetMockPortal() {
+    if (!isLocalMockPage()) {
+      return {
+        ok: false,
+        code: "LIVE_AUTOMATION_DISABLED",
+        message: "Live portal reset is disabled."
+      };
+    }
+
+    if (inFlightRequestId !== null) {
+      return {
+        ok: false,
+        code: "OPERATION_IN_FLIGHT",
+        message: "Cannot reset while an operation is in progress."
+      };
+    }
+
+    const distEl = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.district);
+    if (distEl) {
+      distEl.selectedIndex = 0;
+    }
+
+    const resetSelect = (selector, placeholderText) => {
+      const el = document.querySelector(selector);
+      if (!el) return;
+      el.options.length = 0;
+      const opt = document.createElement("option");
+      opt.value = placeholderText;
+      opt.textContent = placeholderText;
+      el.appendChild(opt);
+      el.selectedIndex = 0;
+      el.disabled = true;
+    };
+
+    resetSelect(BHOOMI_CONFIG.OLD_YEAR.taluk, "Select Taluk");
+    resetSelect(BHOOMI_CONFIG.OLD_YEAR.hobli, "Select Hobli");
+    resetSelect(BHOOMI_CONFIG.OLD_YEAR.village, "Select Village");
+    resetSelect(BHOOMI_CONFIG.OLD_YEAR.surnoc, "Select Surnoc");
+    resetSelect(BHOOMI_CONFIG.OLD_YEAR.hissa, "Select Hissa");
+    resetSelect(BHOOMI_CONFIG.OLD_YEAR.period, "Select Period");
+    resetSelect(BHOOMI_CONFIG.OLD_YEAR.year, "Select Year");
+
+    const surveyEl = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.surveyNo);
+    if (surveyEl) {
+      surveyEl.value = "";
+      surveyEl.disabled = true;
+    }
+
+    const fetchBtn = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.fetchButton);
+    if (fetchBtn) {
+      fetchBtn.disabled = true;
+    }
+
+    const tableEl = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.resultTable);
+    if (tableEl) {
+      tableEl.style.display = "none";
+      tableEl.textContent = "";
+    }
+
+    const msgEl = document.querySelector("#result-message");
+    if (msgEl) {
+      msgEl.textContent = "";
+    }
+
+    const statusEl = document.querySelector("#mock-status");
+    if (statusEl) {
+      statusEl.textContent = "Ready (Old Year mock active).";
+    }
+
+    return { ok: true };
+  }
+
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (!message || !message.type) {
       return false;
@@ -3648,112 +1919,21 @@
       return false;
     }
 
-    if (message.type === MSG.SELECT_DISTRICT) {
-      handleSelectDistrict(message.payload)
-        .then((result) => sendResponse(result))
-        .catch((error) =>
-          sendResponse({
-            ok: false,
-            code: "INTERNAL_ERROR",
-            message: error.message
-          })
-        );
-      return true;
-    }
+    const asyncHandlers = {
+      [MSG.SELECT_DISTRICT]: handleSelectDistrict,
+      [MSG.SELECT_TALUK]: handleSelectTaluk,
+      [MSG.SELECT_HOBLI]: handleSelectHobli,
+      [MSG.SELECT_VILLAGE]: handleSelectVillage,
+      [MSG.LOAD_PROPERTY_OPTIONS]: handleLoadPropertyOptions,
+      [MSG.SELECT_SURNOC]: handleSelectSurnoc,
+      [MSG.SELECT_HISSA]: handleSelectHissa,
+      [MSG.SELECT_PERIOD]: handleSelectPeriod,
+      [MSG.VALIDATE_AND_SELECT_YEAR]: handleValidateAndSelectYear,
+      [MSG.FETCH_YEAR_DETAILS]: handleFetchYearDetails
+    };
 
-    if (message.type === MSG.SELECT_TALUK) {
-      handleSelectTaluk(message.payload)
-        .then((result) => sendResponse(result))
-        .catch((error) =>
-          sendResponse({
-            ok: false,
-            code: "INTERNAL_ERROR",
-            message: error.message
-          })
-        );
-      return true;
-    }
-
-    if (message.type === MSG.SELECT_HOBLI) {
-      handleSelectHobli(message.payload)
-        .then((result) => sendResponse(result))
-        .catch((error) =>
-          sendResponse({
-            ok: false,
-            code: "INTERNAL_ERROR",
-            message: error.message
-          })
-        );
-      return true;
-    }
-
-    if (message.type === MSG.SELECT_VILLAGE) {
-      handleSelectVillage(message.payload)
-        .then((result) => sendResponse(result))
-        .catch((error) =>
-          sendResponse({
-            ok: false,
-            code: "INTERNAL_ERROR",
-            message: error.message
-          })
-        );
-      return true;
-    }
-
-    if (message.type === MSG.LOAD_PROPERTY_OPTIONS) {
-      handleLoadPropertyOptions(message.payload)
-        .then((result) => sendResponse(result))
-        .catch((error) =>
-          sendResponse({
-            ok: false,
-            code: "INTERNAL_ERROR",
-            message: error.message
-          })
-        );
-      return true;
-    }
-
-    if (message.type === MSG.SELECT_SURNOC) {
-      handleSelectSurnoc(message.payload)
-        .then((result) => sendResponse(result))
-        .catch((error) =>
-          sendResponse({
-            ok: false,
-            code: "INTERNAL_ERROR",
-            message: error.message
-          })
-        );
-      return true;
-    }
-
-    if (message.type === MSG.SELECT_HISSA) {
-      handleSelectHissa(message.payload)
-        .then((result) => sendResponse(result))
-        .catch((error) =>
-          sendResponse({
-            ok: false,
-            code: "INTERNAL_ERROR",
-            message: error.message
-          })
-        );
-      return true;
-    }
-
-    if (message.type === MSG.SELECT_PERIOD) {
-      handleSelectPeriod(message.payload)
-        .then((result) => sendResponse(result))
-        .catch((error) =>
-          sendResponse({
-            ok: false,
-            code: "INTERNAL_ERROR",
-            message: error.message
-          })
-        );
-      return true;
-    }
-
-    if (message.type === MSG.VALIDATE_AND_SELECT_YEAR) {
-      handleValidateAndSelectYear(message.payload)
+    if (asyncHandlers[message.type]) {
+      asyncHandlers[message.type](message.payload)
         .then((result) => sendResponse(result))
         .catch((error) =>
           sendResponse({
@@ -3770,17 +1950,9 @@
       return false;
     }
 
-    if (message.type === MSG.FETCH_YEAR_DETAILS) {
-      handleFetchYearDetails(message.payload)
-        .then((result) => sendResponse(result))
-        .catch((error) =>
-          sendResponse({
-            ok: false,
-            code: "INTERNAL_ERROR",
-            message: error.message
-          })
-        );
-      return true;
+    if (message.type === MSG.RESET_MOCK_PORTAL) {
+      sendResponse(handleResetMockPortal());
+      return false;
     }
 
     return false;

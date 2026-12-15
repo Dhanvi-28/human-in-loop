@@ -16,7 +16,8 @@ const MSG = Object.freeze({
   VALIDATE_AND_SELECT_YEAR: "VALIDATE_AND_SELECT_YEAR",
   VALIDATE_SESSION_STATE: "VALIDATE_SESSION_STATE",
   FETCH_YEAR_DETAILS: "FETCH_YEAR_DETAILS",
-  EXECUTE_YEAR_FETCH: "EXECUTE_YEAR_FETCH"
+  EXECUTE_YEAR_FETCH: "EXECUTE_YEAR_FETCH",
+  RESET_MOCK_PORTAL: "RESET_MOCK_PORTAL"
 });
 
 function configureSidePanelBehavior() {
@@ -310,6 +311,11 @@ async function handleExecuteYearFetch(message) {
       const noRecordKeys = Array.isArray(current.noRecordYearKeys)
         ? current.noRecordYearKeys.slice()
         : [];
+      const failedKeys = Array.isArray(current.failedYearKeys)
+        ? current.failedYearKeys.slice()
+        : [];
+
+      const removeKey = (arr, k) => arr.filter((item) => item !== k);
 
       if (finalResponse.ok && finalResponse.outcome === "success") {
         if (!fetchedKeys.includes(yearKey)) {
@@ -322,7 +328,8 @@ async function handleExecuteYearFetch(message) {
           lastFetchedYear: payload.targetYear,
           fetchedYearKeys: fetchedKeys,
           fetchedCount: fetchedKeys.length,
-          noRecordYearKeys: noRecordKeys,
+          noRecordYearKeys: removeKey(noRecordKeys, yearKey),
+          failedYearKeys: removeKey(failedKeys, yearKey),
           currentOperationId: null,
           fetchStatus: "success",
           status: "awaiting_review",
@@ -336,17 +343,27 @@ async function handleExecuteYearFetch(message) {
           ...current,
           currentYearIndex: payload.targetYearIndex,
           currentTargetYear: payload.targetYear,
-          fetchedYearKeys: fetchedKeys,
-          fetchedCount: fetchedKeys.length,
+          fetchedYearKeys: removeKey(fetchedKeys, yearKey),
+          fetchedCount: removeKey(fetchedKeys, yearKey).length,
           noRecordYearKeys: noRecordKeys,
+          failedYearKeys: removeKey(failedKeys, yearKey),
           currentOperationId: null,
           fetchStatus: "no_records",
           status: "no_records",
           errorMessage: null
         };
       } else {
+        if (!failedKeys.includes(yearKey)) {
+          failedKeys.push(yearKey);
+        }
         updatedSession = {
           ...current,
+          currentYearIndex: payload.targetYearIndex,
+          currentTargetYear: payload.targetYear,
+          fetchedYearKeys: fetchedKeys,
+          fetchedCount: fetchedKeys.length,
+          noRecordYearKeys: noRecordKeys,
+          failedYearKeys: failedKeys,
           currentOperationId: null,
           fetchStatus: "error",
           status: "error",
@@ -438,7 +455,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     message.type === MSG.SELECT_PERIOD ||
     message.type === MSG.VALIDATE_AND_SELECT_YEAR ||
     message.type === MSG.VALIDATE_SESSION_STATE ||
-    message.type === MSG.FETCH_YEAR_DETAILS
+    message.type === MSG.FETCH_YEAR_DETAILS ||
+    message.type === MSG.RESET_MOCK_PORTAL
   ) {
     handleMockCascadeMessage(message)
       .then((result) => sendResponse(result))

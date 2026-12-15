@@ -416,6 +416,59 @@ body {
   border-color: #fcd34d;
 }
 
+.year-pill-failed {
+  background: var(--error-bg);
+  color: var(--error-text);
+  border-color: #fca5a5;
+}
+
+.metrics-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.metric-chip {
+  font-size: 11px;
+  color: var(--text-muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+
+.completion-summary {
+  padding: 9px 10px;
+  border-radius: 6px;
+  background: var(--success-bg);
+  border: 1px solid #86efac;
+  color: var(--success-text);
+}
+
+.completion-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  margin-bottom: 3px;
+}
+
+.completion-text {
+  margin: 0;
+  font-size: 11.5px;
+}
+
+.btn-full {
+  grid-column: 1 / -1;
+}
+
+.btn-success {
+  background: #15803d;
+  color: #ffffff;
+}
+
+.btn-success:hover:not(:disabled) {
+  background: #166534;
+}
+
 .fetched-progress {
   font-size: 11.5px;
   font-weight: 600;

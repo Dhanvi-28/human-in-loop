@@ -216,6 +216,7 @@
   };
 
   let pendingTimer = null;
+  let transientAttemptCounts = {};
 
   function renderSelect(containerId, selectId, selectName, placeholderText, items, nextTarget) {
     const container = document.getElementById(containerId);
@@ -854,7 +855,24 @@
     pendingTimer = setTimeout(() => {
       pendingTimer = null;
 
-      // Simulated request failure scenario (Survey 101 / 2025-2026)
+      // Simulated transient failure scenario (Survey 45 / 2018-2019 fails once, succeeds on retry)
+      if (surveyNo === "45" && year.text === "2018-2019") {
+        const tKey = surveyNo + "|" + year.text;
+        transientAttemptCounts[tKey] = (transientAttemptCounts[tKey] || 0) + 1;
+        if (transientAttemptCounts[tKey] === 1) {
+          if (msgEl) {
+            msgEl.textContent =
+              "Request failed: Transient error for Year " + year.text + ". Please retry.";
+          }
+          if (statusEl) {
+            statusEl.textContent =
+              "Mock XHR 503 Error: Fetch failed (transient) for " + year.text + ".";
+          }
+          return;
+        }
+      }
+
+      // Simulated permanent request failure scenario (Survey 101 / 2025-2026)
       if (surveyNo === "101" && year.text === "2025-2026") {
         if (msgEl) {
           msgEl.textContent =

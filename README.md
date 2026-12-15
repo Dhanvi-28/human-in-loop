@@ -2,32 +2,29 @@
 
 A lightweight Chrome Extension (Manifest V3) for human-paced property record retrieval on Karnataka's Bhoomi Land Records portal (`https://landrecords.karnataka.gov.in/Service2/`).
 
-> **Current Status:** Stage 5B (Fetch Details Automation & Human-in-the-Loop Review on local mock fixture). Live portal automated selections remain disabled until portal permission is confirmed.
+> **Current Status:** Stage 5C (Previous Year, Retry, Session Completion, and New Property on local mock fixture). Live portal automated selections remain disabled until portal permission is confirmed.
 
 ## Revised Stage 5 Development Plan
 
 - **Stage 5A:** Session initialization, immutable property snapshot, chronological year queue, oldest-year selection, and safe tab-specific session restoration.
-- **Stage 5B (Current):** Automatic first-year `Fetch details` execution, fresh result detection, indefinite `Awaiting Human Review` pause, and explicit `Next Year` progression.
-- **Stage 5C (Next):** `Previous Year`, `Retry`, `Completed` state, and full `New Property` recovery.
+- **Stage 5B:** Automatic first-year `Fetch details` execution, fresh result detection, indefinite `Awaiting Human Review` pause, and explicit `Next Year` progression.
+- **Stage 5C (Current):** `Previous Year`, `Retry` (transient & permanent failure handling), `Finish Session` with completion summary, and `New Property` reset with confirmation.
 
-## Stage 5B Session States & Mock Result Scenarios
+## Stage 5C Session Lifecycle & Mock Scenarios
 
-- **Session States:** `Selecting Year`, `Fetching Records`, `Awaiting Human Review`, `No Records Available`, `Error`.
-- **Mock Scenarios (`KODAGU` → `PONNAMPETE` → `PONNAMPETE` → `HATURU` → `232` → `*` → `24` → `1-78943`):**
-  - `2000-2001`: Successful fetch (2 synthetic rows).
-  - `2001-2002`: Identical consecutive table content (verifies DOM node replacement detection).
-  - `2022-2023`: Delayed response (320ms).
-  - `2024-2025`: Confirmed `No Records Available` response (`grdOldOwnerDetails` hidden).
-  - `2025-2026`: Final available year (`Next Year` disabled).
-- **Simulated Fetch Failure (`...` → `HATURU` → Survey `101` → `*` → `1` → `31-100` → `2025-2026`):** Returns `FETCH_FAILED` without incrementing fetched count.
+- **Session States:** `Selecting Year`, `Fetching Records`, `Awaiting Human Review`, `No Records Available`, `Error`, `Completed`.
+- **Completion Rule:** A session can only be finished when all available years are processed (`fetched + no_records === totalYears` and `unresolved === 0` and `failed === 0`).
+- **Mock Scenarios:**
+  - `KODAGU / HATURU / 232 / * / 24 / 1-78943`: `2000-2001` (success), `2001-2002` (identical table), `2022-2023` (delayed), `2024-2025` (`No Records Available`), `2025-2026` (final year) → `4 of 5` fetched, `5 of 5` processed, `1` no records, `0` unresolved.
+  - `KODAGU / HATURU / 45 / * / 1 / 41-100`: `2018-2019` fails on first attempt (**transient failure**), succeeds on **Retry**.
+  - `KODAGU / HATURU / 101 / * / 1 / 31-100`: `2025-2026` fails on every attempt (**permanent failure**).
 
-## Manual Chrome Testing (Stage 5B)
+## Manual Chrome Testing (Stage 5C)
 
 1. Reload the unpacked extension in `chrome://extensions`.
 2. Serve this folder locally (e.g. `python -m http.server 8000`) and open `http://localhost:8000/tests/mock-bhoomi.html`.
-3. Configure `232 / * / 24 / 1-78943` and click **Start Session**.
-4. Verify the extension selects `2000-2001`, clicks **Fetch details** once, displays the synthetic table, and pauses indefinitely in **Awaiting Human Review** (`1 of 5`, `1 of 5 fetched`).
-5. Click **Next Year** for `2001-2002` (identical table), `2022-2023` (delayed), `2024-2025` (`No Records Available`, fetched count unchanged), and `2025-2026` (final year, **Next Year** disabled).
+3. Test **Transient Failure & Retry** (`45 / * / 1 / 41-100`): verify `2018-2019` fails once, **Retry** succeeds without advancing, **Next Year** fetches `2019-2020`, **Previous Year** returns to `2018-2019` without duplicating progress, and **Finish Session** completes the session.
+4. Test **New Property**: click **New Property** during an unfinished session (verify confirmation prompt), and verify both the sidebar and mock webpage reset cleanly without retaining previous selections.
 
 ## Files & Responsibilities
 

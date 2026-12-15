@@ -15,7 +15,8 @@
     SELECT_PERIOD: "SELECT_PERIOD",
     VALIDATE_AND_SELECT_YEAR: "VALIDATE_AND_SELECT_YEAR",
     VALIDATE_SESSION_STATE: "VALIDATE_SESSION_STATE",
-    EXECUTE_YEAR_FETCH: "EXECUTE_YEAR_FETCH"
+    EXECUTE_YEAR_FETCH: "EXECUTE_YEAR_FETCH",
+    RESET_MOCK_PORTAL: "RESET_MOCK_PORTAL"
   });
 
   const SESSION_STATES = Object.freeze({
@@ -94,6 +95,12 @@
     yearPosition: document.getElementById("year-position"),
     currentYearValue: document.getElementById("current-year-value"),
     fetchedProgress: document.getElementById("fetched-progress"),
+    processedProgress: document.getElementById("processed-progress"),
+    noRecordsCount: document.getElementById("no-records-count"),
+    failedCount: document.getElementById("failed-count"),
+    unresolvedCount: document.getElementById("unresolved-count"),
+    completionSummary: document.getElementById("completion-summary"),
+    completionSummaryText: document.getElementById("completion-summary-text"),
     yearProgressBar: document.getElementById("year-progress-bar"),
     yearProgressFill: document.getElementById("year-progress-fill"),
     availableYearsSummary: document.getElementById("available-years-summary"),
@@ -102,6 +109,7 @@
     nextYearBtn: document.getElementById("next-year-btn"),
     retryBtn: document.getElementById("retry-btn"),
     newPropertyBtn: document.getElementById("new-property-btn"),
+    finishSessionBtn: document.getElementById("finish-session-btn"),
     activityLog: document.getElementById("activity-log"),
     clearLogBtn: document.getElementById("clear-log-btn")
   };
@@ -165,11 +173,55 @@
     }
   }
 
-  function renderYearProgress(currentYear, position, total, fetchedCount = 0) {
+  function computeSessionMetrics(session) {
+    if (!session) {
+      return {
+        total: 0,
+        fetched: 0,
+        noRecords: 0,
+        failed: 0,
+        processed: 0,
+        unresolved: 0
+      };
+    }
+    const total = session.totalYears || 0;
+    const fetchedKeys = Array.isArray(session.fetchedYearKeys)
+      ? session.fetchedYearKeys
+      : [];
+    const noRecordKeys = Array.isArray(session.noRecordYearKeys)
+      ? session.noRecordYearKeys
+      : [];
+    const failedKeys = Array.isArray(session.failedYearKeys)
+      ? session.failedYearKeys
+      : [];
+    const processedSet = new Set(fetchedKeys.concat(noRecordKeys));
+    const processed = processedSet.size;
+    return {
+      total,
+      fetched: fetchedKeys.length,
+      noRecords: noRecordKeys.length,
+      failed: failedKeys.length,
+      processed,
+      unresolved: Math.max(0, total - processed)
+    };
+  }
+
+  function renderYearProgress(currentYear, position, total, metrics = null) {
+    const m = metrics || {
+      fetched: 0,
+      noRecords: 0,
+      failed: 0,
+      processed: 0,
+      unresolved: total
+    };
     ui.currentYearValue.textContent = currentYear || "—";
     ui.yearPosition.textContent = position + " of " + total;
-    ui.fetchedProgress.textContent = fetchedCount + " of " + total + " fetched";
-    const percent = total > 0 ? Math.round((fetchedCount / total) * 100) : 0;
+    ui.fetchedProgress.textContent = m.fetched + " of " + total;
+    ui.processedProgress.textContent = m.processed + " of " + total;
+    ui.noRecordsCount.textContent = "No records: " + m.noRecords;
+    ui.failedCount.textContent = "Failed: " + m.failed;
+    ui.unresolvedCount.textContent = "Unresolved: " + m.unresolved;
+    const percent = total > 0 ? Math.round((m.processed / total) * 100) : 0;
     ui.yearProgressFill.style.width = percent + "%";
     ui.yearProgressBar.setAttribute("aria-valuenow", String(percent));
   }
@@ -208,7 +260,8 @@
     years,
     activeIndex = -1,
     fetchedKeys = [],
-    noRecordKeys = []
+    noRecordKeys = [],
+    failedKeys = []
   ) {
     ui.availableYearsList.textContent = "";
 
@@ -231,6 +284,8 @@
       let cls = "year-pill";
       if (idx === activeIndex) {
         cls += " year-pill-active";
+      } else if (failedKeys.includes(key)) {
+        cls += " year-pill-failed";
       } else if (fetchedKeys.includes(key)) {
         cls += " year-pill-fetched";
       } else if (noRecordKeys.includes(key)) {
@@ -282,6 +337,8 @@
     ui.prevYearBtn.disabled = true;
     ui.nextYearBtn.disabled = true;
     ui.retryBtn.disabled = true;
+    ui.finishSessionBtn.disabled = true;
+    ui.completionSummary.hidden = true;
   }
 
   function isSurveyNumberValid() {
@@ -1590,15 +1647,44 @@
     selectEl.selectedIndex = 0;
   }
 
-  function updateNextYearButtonState() {
-    const canAdvance =
-      Boolean(activeSession) &&
-      !isOperationBusy &&
+  function updateNavigationButtonsState() {
+    const metrics = computeSessionMetrics(activeSession);
+    const hasSession = Boolean(activeSession);
+    const isCompleted = hasSession && activeSession.status === "completed";
+    const isReviewable =
+      hasSession &&
       (activeSession.status === "awaiting_review" ||
-        activeSession.status === "no_records") &&
-      activeSession.currentYearIndex < activeSession.totalYears - 1;
+        activeSession.status === "no_records");
 
-    ui.nextYearBtn.disabled = !canAdvance;
+    ui.prevYearBtn.disabled = !(
+      isReviewable &&
+      !isOperationBusy &&
+      activeSession.currentYearIndex > 0
+    );
+
+    ui.nextYearBtn.disabled = !(
+      isReviewable &&
+      !isOperationBusy &&
+      activeSession.currentYearIndex < activeSession.totalYears - 1
+    );
+
+    ui.retryBtn.disabled = !(
+      hasSession &&
+      !isOperationBusy &&
+      activeSession.status === "error"
+    );
+
+    ui.finishSessionBtn.disabled = !(
+      isReviewable &&
+      !isOperationBusy &&
+      !isCompleted &&
+      metrics.total > 0 &&
+      metrics.processed === metrics.total &&
+      metrics.unresolved === 0 &&
+      metrics.failed === 0
+    );
+
+    ui.newPropertyBtn.disabled = isOperationBusy;
   }
 
   function applySessionToUi(session) {
@@ -1623,52 +1709,79 @@
     const noRecordKeys = Array.isArray(session.noRecordYearKeys)
       ? session.noRecordYearKeys
       : [];
+    const failedKeys = Array.isArray(session.failedYearKeys)
+      ? session.failedYearKeys
+      : [];
+    const metrics = computeSessionMetrics(session);
 
     renderAvailableYears(
       session.availableYears,
-      session.currentYearIndex,
+      session.status === "completed" ? -1 : session.currentYearIndex,
       fetchedKeys,
-      noRecordKeys
+      noRecordKeys,
+      failedKeys
     );
     renderYearProgress(
       targetYear ? targetYear.text : null,
       session.currentYearIndex + 1,
       session.totalYears,
-      session.fetchedCount
+      metrics
     );
-    ui.prevYearBtn.disabled = true;
-    ui.retryBtn.disabled = true;
-    updateNextYearButtonState();
+    updateNavigationButtonsState();
 
     const isFinalYear = session.currentYearIndex >= session.totalYears - 1;
     const yearLabel = targetYear ? targetYear.text : "";
 
+    if (session.status === "completed") {
+      ui.completionSummary.hidden = false;
+      ui.completionSummaryText.textContent =
+        "Total: " +
+        metrics.total +
+        " | Records fetched: " +
+        metrics.fetched +
+        " | No records: " +
+        metrics.noRecords +
+        " | Unresolved: " +
+        metrics.unresolved;
+      setSessionState(
+        "completed",
+        "Session completed (" +
+          metrics.processed +
+          " of " +
+          metrics.total +
+          " years processed). Final records remain visible."
+      );
+      return;
+    }
+
+    ui.completionSummary.hidden = true;
+
     if (session.status === "awaiting_review") {
       setSessionState(
         "awaiting_review",
-        isFinalYear
-          ? "Final available year (" +
+        isFinalYear && metrics.unresolved === 0
+          ? "Final year (" +
               yearLabel +
-              ") fetched. Session completion will be implemented in Stage 5C."
+              ") reviewed. Click Finish Session or Previous Year."
           : "Awaiting Human Review for " +
               yearLabel +
-              ". Click Next Year when ready."
+              ". Click Next Year or Previous Year."
       );
     } else if (session.status === "no_records") {
       setSessionState(
         "no_records",
-        isFinalYear
-          ? "No records available for final year (" +
+        isFinalYear && metrics.unresolved === 0
+          ? "No records for final year (" +
               yearLabel +
-              "). Session completion starts in Stage 5C."
+              "). Click Finish Session or Previous Year."
           : "No records available for " +
               yearLabel +
-              ". Click Next Year to continue."
+              ". Click Next Year or Previous Year."
       );
     } else if (session.status === "error") {
       setSessionState(
         "error",
-        session.errorMessage || "Fetch failed. Retry starts in Stage 5C."
+        (session.errorMessage || "Fetch failed.") + " Click Retry to try again."
       );
     } else if (session.status === "fetching") {
       setSessionState(
@@ -1676,10 +1789,7 @@
         "Fetching records for " + yearLabel + "..."
       );
     } else {
-      setSessionState(
-        "ready",
-        "Ready to Fetch " + yearLabel + "."
-      );
+      setSessionState("ready", "Ready to Fetch " + yearLabel + ".");
     }
   }
 
@@ -1768,7 +1878,7 @@
 
     isOperationBusy = true;
     setPropertyControlsLocked(true);
-    updateNextYearButtonState();
+    updateNavigationButtonsState();
     setSessionState(
       "fetching",
       "Selecting " + targetYear.text + " and fetching records..."
@@ -1905,6 +2015,7 @@
       fetchedCount: 0,
       fetchedYearKeys: [],
       noRecordYearKeys: [],
+      failedYearKeys: [],
       lastFetchedYear: null,
       currentTargetYear: oldestYear,
       currentOperationId: null,
@@ -1916,10 +2027,33 @@
 
     activeSession = newSession;
     void saveTabSession(newSession);
-    renderYearProgress(oldestYear.text, 1, newSession.totalYears, 0);
-    renderAvailableYears(availableYears, 0, [], []);
+    renderYearProgress(oldestYear.text, 1, newSession.totalYears, computeSessionMetrics(newSession));
+    renderAvailableYears(availableYears, 0, [], [], []);
     appendLog("Session " + sessionId + " started; fetching oldest year " + oldestYear.text + ".");
     executeYearFetchForIndex(newSession, 0);
+  }
+
+  function handlePreviousYear() {
+    if (!activeSession || isOperationBusy || ui.prevYearBtn.disabled) {
+      return;
+    }
+
+    if (
+      activeSession.status !== "awaiting_review" &&
+      activeSession.status !== "no_records"
+    ) {
+      return;
+    }
+
+    const prevIndex = activeSession.currentYearIndex - 1;
+    if (prevIndex < 0) {
+      updateNavigationButtonsState();
+      return;
+    }
+
+    const prevYear = activeSession.availableYears[prevIndex];
+    appendLog("Previous Year clicked; navigating to " + prevYear.text + ".");
+    executeYearFetchForIndex(activeSession, prevIndex);
   }
 
   function handleNextYear() {
@@ -1936,13 +2070,60 @@
 
     const nextIndex = activeSession.currentYearIndex + 1;
     if (nextIndex >= activeSession.totalYears) {
-      updateNextYearButtonState();
+      updateNavigationButtonsState();
       return;
     }
 
     const nextYear = activeSession.availableYears[nextIndex];
     appendLog("Next Year clicked; advancing to " + nextYear.text + ".");
     executeYearFetchForIndex(activeSession, nextIndex);
+  }
+
+  function handleRetry() {
+    if (!activeSession || isOperationBusy || ui.retryBtn.disabled) {
+      return;
+    }
+
+    if (activeSession.status !== "error") {
+      return;
+    }
+
+    const retryIndex = activeSession.currentYearIndex;
+    const retryYear = activeSession.availableYears[retryIndex];
+    appendLog("Retry clicked; re-attempting " + retryYear.text + ".");
+    executeYearFetchForIndex(activeSession, retryIndex);
+  }
+
+  async function handleFinishSession() {
+    if (!activeSession || isOperationBusy || ui.finishSessionBtn.disabled) {
+      return;
+    }
+
+    const metrics = computeSessionMetrics(activeSession);
+    if (metrics.unresolved > 0 || metrics.failed > 0 || metrics.processed !== metrics.total) {
+      setSessionState(
+        "error",
+        "Cannot finish session while unresolved or failed years remain."
+      );
+      return;
+    }
+
+    activeSession = {
+      ...activeSession,
+      status: "completed",
+      currentOperationId: null
+    };
+    await saveTabSession(activeSession);
+    applySessionToUi(activeSession);
+    appendLog(
+      "Session completed (" +
+        metrics.fetched +
+        " fetched, " +
+        metrics.noRecords +
+        " no records, " +
+        metrics.unresolved +
+        " unresolved)."
+    );
   }
 
   function renderConnectionStatus(payload) {
@@ -2066,6 +2247,21 @@
   }
 
   async function handleNewProperty() {
+    if (isOperationBusy) {
+      appendLog("Cannot reset while an operation is in progress.", "warn");
+      return;
+    }
+
+    if (activeSession && activeSession.status !== "completed") {
+      const confirmed = window.confirm(
+        "An active session is not finished yet. Discard it and configure a new property?"
+      );
+      if (!confirmed) {
+        appendLog("New Property cancelled; active session kept.");
+        return;
+      }
+    }
+
     latestDistrictRequestId += 1;
     latestTalukRequestId += 1;
     latestHobliRequestId += 1;
@@ -2081,9 +2277,21 @@
     ui.surveyNoInput.value = "";
     clearValidationErrors();
     clearDownstreamControls(DOWNSTREAM_AFTER_DISTRICT);
-    renderYearProgress(null, 0, 0, 0);
+    renderYearProgress(null, 0, 0, null);
     await clearTabSession(activeTabId);
     await clearTabDraft(activeTabId);
+
+    if (portalMode === "mock" && isPortalConnected) {
+      await new Promise((resolve) => {
+        chrome.runtime.sendMessage(
+          { type: MSG.RESET_MOCK_PORTAL, tabId: activeTabId },
+          () => {
+            void chrome.runtime.lastError;
+            resolve();
+          }
+        );
+      });
+    }
 
     if (isPortalConnected && isOldYearTabActive) {
       loadDistrictOptions(false);
@@ -2126,7 +2334,10 @@
   ui.hissaSelect.addEventListener("change", handleHissaChange);
   ui.periodSelect.addEventListener("change", handlePeriodChange);
   ui.propertyForm.addEventListener("submit", handleStartSession);
+  ui.prevYearBtn.addEventListener("click", handlePreviousYear);
   ui.nextYearBtn.addEventListener("click", handleNextYear);
+  ui.retryBtn.addEventListener("click", handleRetry);
+  ui.finishSessionBtn.addEventListener("click", handleFinishSession);
   ui.newPropertyBtn.addEventListener("click", handleNewProperty);
   ui.clearLogBtn.addEventListener("click", () => {
     ui.activityLog.textContent = "";
@@ -2134,7 +2345,7 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     clearDownstreamControls(DOWNSTREAM_AFTER_DISTRICT);
-    renderYearProgress(null, 0, 0);
+    renderYearProgress(null, 0, 0, null);
     requestConnectionStatus();
   });
 })();

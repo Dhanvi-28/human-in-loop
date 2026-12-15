@@ -165,8 +165,17 @@
             <strong id="current-year-value" class="year-value">—</strong>
           </div>
           <div class="year-meta">
-            <span class="meta-label">Fetched Progress</span>
-            <span id="fetched-progress" class="fetched-progress">0 of 0 fetched</span>
+            <span class="meta-label">Records Fetched</span>
+            <span id="fetched-progress" class="fetched-progress">0 of 0</span>
+          </div>
+          <div class="year-meta">
+            <span class="meta-label">Years Processed</span>
+            <span id="processed-progress" class="fetched-progress">0 of 0</span>
+          </div>
+          <div class="metrics-row">
+            <span id="no-records-count" class="metric-chip">No records: 0</span>
+            <span id="failed-count" class="metric-chip">Failed: 0</span>
+            <span id="unresolved-count" class="metric-chip">Unresolved: 0</span>
           </div>
           <div
             id="year-progress-bar"
@@ -189,6 +198,11 @@
           <div id="available-years-list" class="years-pills" aria-live="polite"></div>
         </div>
 
+        <div id="completion-summary" class="completion-summary" hidden>
+          <div class="completion-title">Session Completed</div>
+          <p id="completion-summary-text" class="completion-text"></p>
+        </div>
+
         <div class="nav-actions">
           <button id="prev-year-btn" type="button" class="btn btn-secondary" disabled>
             Previous Year
@@ -201,6 +215,9 @@
           </button>
           <button id="new-property-btn" type="button" class="btn btn-ghost">
             New Property
+          </button>
+          <button id="finish-session-btn" type="button" class="btn btn-success btn-full" disabled>
+            Finish Session
           </button>
         </div>
       </section>
