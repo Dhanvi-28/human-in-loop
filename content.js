@@ -12,7 +12,8 @@
     SELECT_TALUK: "SELECT_TALUK",
     SELECT_HOBLI: "SELECT_HOBLI",
     SELECT_VILLAGE: "SELECT_VILLAGE",
-    LOAD_PROPERTY_OPTIONS: "LOAD_PROPERTY_OPTIONS"
+    LOAD_PROPERTY_OPTIONS: "LOAD_PROPERTY_OPTIONS",
+    SELECT_SURNOC: "SELECT_SURNOC"
   });
 
   const DEFAULT_WAIT_TIMEOUT_MS = 10000;
@@ -343,6 +344,200 @@
     }
   }
 
+  async function handleSelectSurnoc(payload) {
+    if (!isLocalMockPage()) {
+      return {
+        ok: false,
+        code: "LIVE_AUTOMATION_DISABLED",
+        message:
+          "Automated selection on the live Bhoomi portal is disabled until portal permission is confirmed."
+      };
+    }
+
+    if (inFlightRequestId !== null) {
+      return {
+        ok: false,
+        code: "OPERATION_IN_FLIGHT",
+        message: "Another selection operation is already in progress."
+      };
+    }
+
+    const activeId = (payload && payload.requestId) || Date.now();
+    inFlightRequestId = activeId;
+
+    try {
+      const surveyNo =
+        payload && typeof payload.surveyNo === "string"
+          ? payload.surveyNo.trim()
+          : "";
+
+      if (!/^\d+$/.test(surveyNo) || Number(surveyNo) <= 0) {
+        return {
+          ok: false,
+          requestId: activeId,
+          code: "INVALID_SURVEY_NUMBER",
+          message: "Enter a valid positive numeric Survey Number."
+        };
+      }
+
+      const locationChecks = [
+        {
+          selector: BHOOMI_CONFIG.OLD_YEAR.district,
+          expected: payload && payload.district,
+          label: "District"
+        },
+        {
+          selector: BHOOMI_CONFIG.OLD_YEAR.taluk,
+          expected: payload && payload.taluk,
+          label: "Taluk"
+        },
+        {
+          selector: BHOOMI_CONFIG.OLD_YEAR.hobli,
+          expected: payload && payload.hobli,
+          label: "Hobli"
+        },
+        {
+          selector: BHOOMI_CONFIG.OLD_YEAR.village,
+          expected: payload && payload.village,
+          label: "Village"
+        }
+      ];
+
+      for (const item of locationChecks) {
+        const check = validateActiveSelection(
+          item.selector,
+          item.expected,
+          item.label
+        );
+        if (!check.ok) {
+          return { ...check, requestId: activeId };
+        }
+      }
+
+      const surveyEl = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.surveyNo);
+      if (
+        !surveyEl ||
+        !isElementVisible(BHOOMI_CONFIG.OLD_YEAR.surveyNo) ||
+        surveyEl.disabled ||
+        String(surveyEl.value).trim() !== surveyNo
+      ) {
+        return {
+          ok: false,
+          requestId: activeId,
+          code: "SURVEY_VALUE_MISMATCH",
+          message: "Survey Number on the page does not match the expected value."
+        };
+      }
+
+      const surnocEl = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.surnoc);
+      if (
+        !surnocEl ||
+        !isElementVisible(BHOOMI_CONFIG.OLD_YEAR.surnoc) ||
+        surnocEl.disabled
+      ) {
+        return {
+          ok: false,
+          requestId: activeId,
+          code: "TARGET_UNAVAILABLE",
+          message: "Surnoc dropdown is not ready in the current DOM."
+        };
+      }
+
+      const preValidation = validateSelectOption(
+        surnocEl,
+        payload && payload.surnoc,
+        "Surnoc"
+      );
+      if (!preValidation.ok) {
+        return { ...preValidation, requestId: activeId };
+      }
+
+      const prevHissaEl = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.hissa);
+      const prevHissaSnapshot = serializeOptions(prevHissaEl);
+
+      surnocEl.selectedIndex = payload.surnoc.index;
+      surnocEl.dispatchEvent(new Event("change", { bubbles: true }));
+
+      const waitTimeout = (payload && payload.timeoutMs) || DEFAULT_WAIT_TIMEOUT_MS;
+      const hissaResult = await waitForSelectOrUnavailable({
+        selector: BHOOMI_CONFIG.OLD_YEAR.hissa,
+        label: "Hissa",
+        unavailableText: "No Hissa records found",
+        prevEl: prevHissaEl,
+        prevSnapshot: prevHissaSnapshot,
+        timeoutMs: waitTimeout
+      });
+
+      if (!hissaResult.found) {
+        return {
+          ok: false,
+          requestId: activeId,
+          code: "HISSA_UNAVAILABLE",
+          message:
+            hissaResult.message ||
+            "No Hissa records found for the selected Surnoc."
+        };
+      }
+
+      for (const item of locationChecks) {
+        const postCheck = validateActiveSelection(
+          item.selector,
+          item.expected,
+          item.label
+        );
+        if (!postCheck.ok) {
+          return {
+            ok: false,
+            requestId: activeId,
+            code: "POST_UPDATE_VALIDATION_FAILED",
+            message: item.label + " selection changed unexpectedly after Hissa update."
+          };
+        }
+      }
+
+      const refreshedSurvey = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.surveyNo);
+      if (!refreshedSurvey || String(refreshedSurvey.value).trim() !== surveyNo) {
+        return {
+          ok: false,
+          requestId: activeId,
+          code: "POST_UPDATE_VALIDATION_FAILED",
+          message: "Survey Number changed unexpectedly after Hissa update."
+        };
+      }
+
+      const postSurnoc = validateActiveSelection(
+        BHOOMI_CONFIG.OLD_YEAR.surnoc,
+        payload && payload.surnoc,
+        "Surnoc"
+      );
+      if (!postSurnoc.ok) {
+        return {
+          ok: false,
+          requestId: activeId,
+          code: "POST_UPDATE_VALIDATION_FAILED",
+          message: "Surnoc selection could not be verified after Hissa update."
+        };
+      }
+
+      return {
+        ok: true,
+        requestId: activeId,
+        hissaOptions: hissaResult.options
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        requestId: activeId,
+        code: "HISSA_LOAD_TIMEOUT",
+        message: error.message || "Timed out waiting for Hissa dropdown to update."
+      };
+    } finally {
+      if (inFlightRequestId === activeId) {
+        inFlightRequestId = null;
+      }
+    }
+  }
+
   async function handleSelectDistrict(payload) {
     const result = await selectCascadeStep({
       requestId: payload && payload.requestId,
@@ -592,6 +787,200 @@
     }
   }
 
+  async function handleSelectSurnoc(payload) {
+    if (!isLocalMockPage()) {
+      return {
+        ok: false,
+        code: "LIVE_AUTOMATION_DISABLED",
+        message:
+          "Automated selection on the live Bhoomi portal is disabled until portal permission is confirmed."
+      };
+    }
+
+    if (inFlightRequestId !== null) {
+      return {
+        ok: false,
+        code: "OPERATION_IN_FLIGHT",
+        message: "Another selection operation is already in progress."
+      };
+    }
+
+    const activeId = (payload && payload.requestId) || Date.now();
+    inFlightRequestId = activeId;
+
+    try {
+      const surveyNo =
+        payload && typeof payload.surveyNo === "string"
+          ? payload.surveyNo.trim()
+          : "";
+
+      if (!/^\d+$/.test(surveyNo) || Number(surveyNo) <= 0) {
+        return {
+          ok: false,
+          requestId: activeId,
+          code: "INVALID_SURVEY_NUMBER",
+          message: "Enter a valid positive numeric Survey Number."
+        };
+      }
+
+      const locationChecks = [
+        {
+          selector: BHOOMI_CONFIG.OLD_YEAR.district,
+          expected: payload && payload.district,
+          label: "District"
+        },
+        {
+          selector: BHOOMI_CONFIG.OLD_YEAR.taluk,
+          expected: payload && payload.taluk,
+          label: "Taluk"
+        },
+        {
+          selector: BHOOMI_CONFIG.OLD_YEAR.hobli,
+          expected: payload && payload.hobli,
+          label: "Hobli"
+        },
+        {
+          selector: BHOOMI_CONFIG.OLD_YEAR.village,
+          expected: payload && payload.village,
+          label: "Village"
+        }
+      ];
+
+      for (const item of locationChecks) {
+        const check = validateActiveSelection(
+          item.selector,
+          item.expected,
+          item.label
+        );
+        if (!check.ok) {
+          return { ...check, requestId: activeId };
+        }
+      }
+
+      const surveyEl = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.surveyNo);
+      if (
+        !surveyEl ||
+        !isElementVisible(BHOOMI_CONFIG.OLD_YEAR.surveyNo) ||
+        surveyEl.disabled ||
+        String(surveyEl.value).trim() !== surveyNo
+      ) {
+        return {
+          ok: false,
+          requestId: activeId,
+          code: "SURVEY_VALUE_MISMATCH",
+          message: "Survey Number on the page does not match the expected value."
+        };
+      }
+
+      const surnocEl = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.surnoc);
+      if (
+        !surnocEl ||
+        !isElementVisible(BHOOMI_CONFIG.OLD_YEAR.surnoc) ||
+        surnocEl.disabled
+      ) {
+        return {
+          ok: false,
+          requestId: activeId,
+          code: "TARGET_UNAVAILABLE",
+          message: "Surnoc dropdown is not ready in the current DOM."
+        };
+      }
+
+      const preValidation = validateSelectOption(
+        surnocEl,
+        payload && payload.surnoc,
+        "Surnoc"
+      );
+      if (!preValidation.ok) {
+        return { ...preValidation, requestId: activeId };
+      }
+
+      const prevHissaEl = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.hissa);
+      const prevHissaSnapshot = serializeOptions(prevHissaEl);
+
+      surnocEl.selectedIndex = payload.surnoc.index;
+      surnocEl.dispatchEvent(new Event("change", { bubbles: true }));
+
+      const waitTimeout = (payload && payload.timeoutMs) || DEFAULT_WAIT_TIMEOUT_MS;
+      const hissaResult = await waitForSelectOrUnavailable({
+        selector: BHOOMI_CONFIG.OLD_YEAR.hissa,
+        label: "Hissa",
+        unavailableText: "No Hissa records found",
+        prevEl: prevHissaEl,
+        prevSnapshot: prevHissaSnapshot,
+        timeoutMs: waitTimeout
+      });
+
+      if (!hissaResult.found) {
+        return {
+          ok: false,
+          requestId: activeId,
+          code: "HISSA_UNAVAILABLE",
+          message:
+            hissaResult.message ||
+            "No Hissa records found for the selected Surnoc."
+        };
+      }
+
+      for (const item of locationChecks) {
+        const postCheck = validateActiveSelection(
+          item.selector,
+          item.expected,
+          item.label
+        );
+        if (!postCheck.ok) {
+          return {
+            ok: false,
+            requestId: activeId,
+            code: "POST_UPDATE_VALIDATION_FAILED",
+            message: item.label + " selection changed unexpectedly after Hissa update."
+          };
+        }
+      }
+
+      const refreshedSurvey = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.surveyNo);
+      if (!refreshedSurvey || String(refreshedSurvey.value).trim() !== surveyNo) {
+        return {
+          ok: false,
+          requestId: activeId,
+          code: "POST_UPDATE_VALIDATION_FAILED",
+          message: "Survey Number changed unexpectedly after Hissa update."
+        };
+      }
+
+      const postSurnoc = validateActiveSelection(
+        BHOOMI_CONFIG.OLD_YEAR.surnoc,
+        payload && payload.surnoc,
+        "Surnoc"
+      );
+      if (!postSurnoc.ok) {
+        return {
+          ok: false,
+          requestId: activeId,
+          code: "POST_UPDATE_VALIDATION_FAILED",
+          message: "Surnoc selection could not be verified after Hissa update."
+        };
+      }
+
+      return {
+        ok: true,
+        requestId: activeId,
+        hissaOptions: hissaResult.options
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        requestId: activeId,
+        code: "HISSA_LOAD_TIMEOUT",
+        message: error.message || "Timed out waiting for Hissa dropdown to update."
+      };
+    } finally {
+      if (inFlightRequestId === activeId) {
+        inFlightRequestId = null;
+      }
+    }
+  }
+
   function waitForSurveyPostbackSettle(surveyNo, timeoutMs) {
     return new Promise((resolve) => {
       let settled = false;
@@ -651,7 +1040,20 @@
     });
   }
 
-  function waitForSurnocOrUnavailable(prevEl, prevSnapshot, timeoutMs) {
+  function waitForSelectOrUnavailable({
+    selector,
+    label,
+    unavailableText,
+    prevEl,
+    prevSnapshot,
+    timeoutMs
+  }) {
+    const initialStatusEl = document.querySelector("#mock-status");
+    const initialStatusText = initialStatusEl
+      ? (initialStatusEl.textContent || "").trim()
+      : "";
+    let statusMutated = false;
+
     return new Promise((resolve, reject) => {
       let settled = false;
       let observer = null;
@@ -673,7 +1075,7 @@
           return;
         }
 
-        const currentEl = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.surnoc);
+        const currentEl = document.querySelector(selector);
         if (currentEl && !currentEl.disabled) {
           const nodeReplaced = currentEl !== prevEl;
           const optionsChanged = serializeOptions(currentEl) !== prevSnapshot;
@@ -688,7 +1090,14 @@
 
         const statusEl = document.querySelector("#mock-status");
         const statusText = statusEl ? (statusEl.textContent || "").trim() : "";
-        if (statusText.includes("No Surnoc records found")) {
+        if (statusText !== initialStatusText) {
+          statusMutated = true;
+        }
+        if (
+          statusMutated &&
+          unavailableText &&
+          statusText.includes(unavailableText)
+        ) {
           settled = true;
           cleanup();
           resolve({ found: false, message: statusText });
@@ -710,7 +1119,7 @@
         }
         settled = true;
         cleanup();
-        reject(new Error("Timed out waiting for Surnoc dropdown to update."));
+        reject(new Error("Timed out waiting for " + label + " dropdown to update."));
       }, timeoutMs);
 
       checkState();
@@ -851,11 +1260,14 @@
 
       goBtn.click();
 
-      const goResult = await waitForSurnocOrUnavailable(
-        prevSurnocEl,
-        prevSurnocSnapshot,
-        waitTimeout
-      );
+      const goResult = await waitForSelectOrUnavailable({
+        selector: BHOOMI_CONFIG.OLD_YEAR.surnoc,
+        label: "Surnoc",
+        unavailableText: "No Surnoc records found",
+        prevEl: prevSurnocEl,
+        prevSnapshot: prevSurnocSnapshot,
+        timeoutMs: waitTimeout
+      });
 
       if (!goResult.found) {
         return {
@@ -900,6 +1312,200 @@
         message:
           error.message ||
           "Timed out waiting for Surnoc dropdown to update."
+      };
+    } finally {
+      if (inFlightRequestId === activeId) {
+        inFlightRequestId = null;
+      }
+    }
+  }
+
+  async function handleSelectSurnoc(payload) {
+    if (!isLocalMockPage()) {
+      return {
+        ok: false,
+        code: "LIVE_AUTOMATION_DISABLED",
+        message:
+          "Automated selection on the live Bhoomi portal is disabled until portal permission is confirmed."
+      };
+    }
+
+    if (inFlightRequestId !== null) {
+      return {
+        ok: false,
+        code: "OPERATION_IN_FLIGHT",
+        message: "Another selection operation is already in progress."
+      };
+    }
+
+    const activeId = (payload && payload.requestId) || Date.now();
+    inFlightRequestId = activeId;
+
+    try {
+      const surveyNo =
+        payload && typeof payload.surveyNo === "string"
+          ? payload.surveyNo.trim()
+          : "";
+
+      if (!/^\d+$/.test(surveyNo) || Number(surveyNo) <= 0) {
+        return {
+          ok: false,
+          requestId: activeId,
+          code: "INVALID_SURVEY_NUMBER",
+          message: "Enter a valid positive numeric Survey Number."
+        };
+      }
+
+      const locationChecks = [
+        {
+          selector: BHOOMI_CONFIG.OLD_YEAR.district,
+          expected: payload && payload.district,
+          label: "District"
+        },
+        {
+          selector: BHOOMI_CONFIG.OLD_YEAR.taluk,
+          expected: payload && payload.taluk,
+          label: "Taluk"
+        },
+        {
+          selector: BHOOMI_CONFIG.OLD_YEAR.hobli,
+          expected: payload && payload.hobli,
+          label: "Hobli"
+        },
+        {
+          selector: BHOOMI_CONFIG.OLD_YEAR.village,
+          expected: payload && payload.village,
+          label: "Village"
+        }
+      ];
+
+      for (const item of locationChecks) {
+        const check = validateActiveSelection(
+          item.selector,
+          item.expected,
+          item.label
+        );
+        if (!check.ok) {
+          return { ...check, requestId: activeId };
+        }
+      }
+
+      const surveyEl = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.surveyNo);
+      if (
+        !surveyEl ||
+        !isElementVisible(BHOOMI_CONFIG.OLD_YEAR.surveyNo) ||
+        surveyEl.disabled ||
+        String(surveyEl.value).trim() !== surveyNo
+      ) {
+        return {
+          ok: false,
+          requestId: activeId,
+          code: "SURVEY_VALUE_MISMATCH",
+          message: "Survey Number on the page does not match the expected value."
+        };
+      }
+
+      const surnocEl = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.surnoc);
+      if (
+        !surnocEl ||
+        !isElementVisible(BHOOMI_CONFIG.OLD_YEAR.surnoc) ||
+        surnocEl.disabled
+      ) {
+        return {
+          ok: false,
+          requestId: activeId,
+          code: "TARGET_UNAVAILABLE",
+          message: "Surnoc dropdown is not ready in the current DOM."
+        };
+      }
+
+      const preValidation = validateSelectOption(
+        surnocEl,
+        payload && payload.surnoc,
+        "Surnoc"
+      );
+      if (!preValidation.ok) {
+        return { ...preValidation, requestId: activeId };
+      }
+
+      const prevHissaEl = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.hissa);
+      const prevHissaSnapshot = serializeOptions(prevHissaEl);
+
+      surnocEl.selectedIndex = payload.surnoc.index;
+      surnocEl.dispatchEvent(new Event("change", { bubbles: true }));
+
+      const waitTimeout = (payload && payload.timeoutMs) || DEFAULT_WAIT_TIMEOUT_MS;
+      const hissaResult = await waitForSelectOrUnavailable({
+        selector: BHOOMI_CONFIG.OLD_YEAR.hissa,
+        label: "Hissa",
+        unavailableText: "No Hissa records found",
+        prevEl: prevHissaEl,
+        prevSnapshot: prevHissaSnapshot,
+        timeoutMs: waitTimeout
+      });
+
+      if (!hissaResult.found) {
+        return {
+          ok: false,
+          requestId: activeId,
+          code: "HISSA_UNAVAILABLE",
+          message:
+            hissaResult.message ||
+            "No Hissa records found for the selected Surnoc."
+        };
+      }
+
+      for (const item of locationChecks) {
+        const postCheck = validateActiveSelection(
+          item.selector,
+          item.expected,
+          item.label
+        );
+        if (!postCheck.ok) {
+          return {
+            ok: false,
+            requestId: activeId,
+            code: "POST_UPDATE_VALIDATION_FAILED",
+            message: item.label + " selection changed unexpectedly after Hissa update."
+          };
+        }
+      }
+
+      const refreshedSurvey = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.surveyNo);
+      if (!refreshedSurvey || String(refreshedSurvey.value).trim() !== surveyNo) {
+        return {
+          ok: false,
+          requestId: activeId,
+          code: "POST_UPDATE_VALIDATION_FAILED",
+          message: "Survey Number changed unexpectedly after Hissa update."
+        };
+      }
+
+      const postSurnoc = validateActiveSelection(
+        BHOOMI_CONFIG.OLD_YEAR.surnoc,
+        payload && payload.surnoc,
+        "Surnoc"
+      );
+      if (!postSurnoc.ok) {
+        return {
+          ok: false,
+          requestId: activeId,
+          code: "POST_UPDATE_VALIDATION_FAILED",
+          message: "Surnoc selection could not be verified after Hissa update."
+        };
+      }
+
+      return {
+        ok: true,
+        requestId: activeId,
+        hissaOptions: hissaResult.options
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        requestId: activeId,
+        code: "HISSA_LOAD_TIMEOUT",
+        message: error.message || "Timed out waiting for Hissa dropdown to update."
       };
     } finally {
       if (inFlightRequestId === activeId) {
@@ -988,6 +1594,19 @@
 
     if (message.type === MSG.LOAD_PROPERTY_OPTIONS) {
       handleLoadPropertyOptions(message.payload)
+        .then((result) => sendResponse(result))
+        .catch((error) =>
+          sendResponse({
+            ok: false,
+            code: "INTERNAL_ERROR",
+            message: error.message
+          })
+        );
+      return true;
+    }
+
+    if (message.type === MSG.SELECT_SURNOC) {
+      handleSelectSurnoc(message.payload)
         .then((result) => sendResponse(result))
         .catch((error) =>
           sendResponse({

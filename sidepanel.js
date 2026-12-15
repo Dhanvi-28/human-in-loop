@@ -9,7 +9,8 @@
     SELECT_TALUK: "SELECT_TALUK",
     SELECT_HOBLI: "SELECT_HOBLI",
     SELECT_VILLAGE: "SELECT_VILLAGE",
-    LOAD_PROPERTY_OPTIONS: "LOAD_PROPERTY_OPTIONS"
+    LOAD_PROPERTY_OPTIONS: "LOAD_PROPERTY_OPTIONS",
+    SELECT_SURNOC: "SELECT_SURNOC"
   });
 
   const SESSION_STATES = Object.freeze({
@@ -45,6 +46,10 @@
     DOWNSTREAM_AFTER_DISTRICT.slice(3)
   );
 
+  const DOWNSTREAM_AFTER_SURNOC = Object.freeze(
+    DOWNSTREAM_AFTER_DISTRICT.slice(4)
+  );
+
   const MAX_LOG_ENTRIES = 30;
 
   const ui = {
@@ -64,6 +69,8 @@
     villageError: document.getElementById("error-village"),
     surnocSelect: document.getElementById("input-surnoc"),
     surnocError: document.getElementById("error-surnoc"),
+    hissaSelect: document.getElementById("input-hissa"),
+    hissaError: document.getElementById("error-hissa"),
     surveyNoInput: document.getElementById("input-survey-no"),
     surveyNoError: document.getElementById("error-surveyNo"),
     loadOptionsBtn: document.getElementById("load-options-btn"),
@@ -91,6 +98,7 @@
   let loadedHoblis = [];
   let loadedVillages = [];
   let loadedSurnocs = [];
+  let loadedHissas = [];
   let isVillageSynchronized = false;
   let isOperationBusy = false;
   let latestDistrictRequestId = 0;
@@ -98,6 +106,7 @@
   let latestHobliRequestId = 0;
   let latestVillageRequestId = 0;
   let latestGoRequestId = 0;
+  let latestSurnocRequestId = 0;
 
   function formatTime(date) {
     return date.toTimeString().slice(0, 8);
@@ -184,8 +193,11 @@
     } else if (selectList === DOWNSTREAM_AFTER_HOBLI) {
       loadedVillages = [];
       isVillageSynchronized = false;
+      loadedSurnocs = [];
+    } else if (selectList === DOWNSTREAM_AFTER_VILLAGE) {
+      loadedSurnocs = [];
     }
-    loadedSurnocs = [];
+    loadedHissas = [];
 
     for (const item of selectList) {
       const el = document.getElementById(item.id);
@@ -232,6 +244,8 @@
     ui.villageError.textContent = "";
     ui.surnocSelect.classList.remove("input-invalid");
     ui.surnocError.textContent = "";
+    ui.hissaSelect.classList.remove("input-invalid");
+    ui.hissaError.textContent = "";
     ui.surveyNoInput.classList.remove("input-invalid");
     ui.surveyNoError.textContent = "";
     ui.formSummaryError.textContent = "";
@@ -414,6 +428,7 @@
     latestHobliRequestId += 1;
     latestVillageRequestId += 1;
     latestGoRequestId += 1;
+    latestSurnocRequestId += 1;
 
     const selected = readSelectedOptionMeta(ui.districtSelect);
     void saveTabDraft(readDraftValues());
@@ -514,6 +529,7 @@
     latestHobliRequestId += 1;
     latestVillageRequestId += 1;
     latestGoRequestId += 1;
+    latestSurnocRequestId += 1;
 
     const selectedDistrict = readSelectedOptionMeta(ui.districtSelect);
     const selectedTaluk = readSelectedOptionMeta(ui.talukSelect);
@@ -617,6 +633,7 @@
     clearDownstreamControls(DOWNSTREAM_AFTER_HOBLI);
     latestVillageRequestId += 1;
     latestGoRequestId += 1;
+    latestSurnocRequestId += 1;
 
     const selectedDistrict = readSelectedOptionMeta(ui.districtSelect);
     const selectedTaluk = readSelectedOptionMeta(ui.talukSelect);
@@ -856,6 +873,7 @@
 
     clearDownstreamControls(DOWNSTREAM_AFTER_VILLAGE);
     latestGoRequestId += 1;
+    latestSurnocRequestId += 1;
     const requestId = latestGoRequestId;
     const targetTabId = activeTabId;
 
@@ -939,7 +957,7 @@
           "idle",
           "Loaded " +
             loadedSurnocs.length +
-            " Surnoc options. Surnoc-to-Hissa starts in Stage 4.5."
+            " Surnoc options. Select Surnoc."
         );
         appendLog(
           "GO succeeded for Survey No " +
@@ -947,6 +965,146 @@
             "; loaded " +
             loadedSurnocs.length +
             " Surnoc options."
+        );
+      }
+    );
+  }
+
+  function handleSurnocChange() {
+    clearValidationErrors();
+    clearDownstreamControls(DOWNSTREAM_AFTER_SURNOC);
+
+    const selectedDistrict = readSelectedOptionMeta(ui.districtSelect);
+    const selectedTaluk = readSelectedOptionMeta(ui.talukSelect);
+    const selectedHobli = readSelectedOptionMeta(ui.hobliSelect);
+    const selectedVillage = readSelectedOptionMeta(ui.villageSelect);
+    const selectedSurnoc = readSelectedOptionMeta(ui.surnocSelect);
+    const surveyNo = ui.surveyNoInput.value.trim();
+
+    if (!selectedSurnoc) {
+      latestSurnocRequestId += 1;
+      setSessionState("idle", "Select Surnoc to load Hissa options.");
+      return;
+    }
+
+    if (
+      !selectedDistrict ||
+      !selectedTaluk ||
+      !selectedHobli ||
+      !selectedVillage ||
+      !isVillageSynchronized ||
+      !isSurveyNumberValid()
+    ) {
+      setSessionState(
+        "error",
+        "Complete location and Survey Number before selecting Surnoc."
+      );
+      return;
+    }
+
+    if (portalMode !== "mock") {
+      setSessionState(
+        "idle",
+        "Live portal automation is disabled until permission is confirmed."
+      );
+      return;
+    }
+
+    latestSurnocRequestId += 1;
+    const requestId = latestSurnocRequestId;
+    const targetTabId = activeTabId;
+
+    isOperationBusy = true;
+    ui.districtSelect.disabled = true;
+    ui.talukSelect.disabled = true;
+    ui.hobliSelect.disabled = true;
+    ui.villageSelect.disabled = true;
+    ui.surveyNoInput.disabled = true;
+    ui.surnocSelect.disabled = true;
+    updateLoadOptionsButtonState();
+    setSelectPlaceholder(ui.hissaSelect, "Loading hissa numbers...", true);
+    setSessionState(
+      "configuring",
+      "Selecting Surnoc and waiting for Hissa options..."
+    );
+
+    chrome.runtime.sendMessage(
+      {
+        type: MSG.SELECT_SURNOC,
+        tabId: targetTabId,
+        payload: {
+          requestId,
+          district: selectedDistrict,
+          taluk: selectedTaluk,
+          hobli: selectedHobli,
+          village: selectedVillage,
+          surveyNo,
+          surnoc: selectedSurnoc
+        }
+      },
+      (response) => {
+        if (requestId !== latestSurnocRequestId || targetTabId !== activeTabId) {
+          return;
+        }
+
+        isOperationBusy = false;
+        ui.districtSelect.disabled = false;
+        ui.talukSelect.disabled = false;
+        ui.hobliSelect.disabled = false;
+        ui.villageSelect.disabled = false;
+        ui.surveyNoInput.disabled = false;
+        ui.surnocSelect.disabled = false;
+        updateLoadOptionsButtonState();
+
+        if (chrome.runtime.lastError || !response) {
+          setSelectPlaceholder(ui.hissaSelect, "Hissa load failed", true);
+          ui.hissaError.textContent = "Failed to communicate with mock page.";
+          setSessionState("error", "Could not load Hissa options.");
+          appendLog("Surnoc-to-Hissa update failed (no response).", "error");
+          return;
+        }
+
+        if (!response.ok) {
+          const unavailable = response.code === "HISSA_UNAVAILABLE";
+          setSelectPlaceholder(
+            ui.hissaSelect,
+            unavailable ? "No Hissa records found" : "Hissa load failed",
+            true
+          );
+          ui.hissaError.textContent =
+            response.message || "Hissa update failed.";
+          setSessionState("error", response.message || "Hissa update failed.");
+          appendLog(
+            response.message || "Hissa update failed.",
+            unavailable ? "warn" : "error"
+          );
+          return;
+        }
+
+        loadedHissas = Array.isArray(response.hissaOptions)
+          ? response.hissaOptions
+          : [];
+
+        if (loadedHissas.length === 0) {
+          setSelectPlaceholder(ui.hissaSelect, "No Hissa options", true);
+          setSessionState("error", "No Hissa options returned for Surnoc.");
+          appendLog("No Hissa options returned for selected Surnoc.", "warn");
+          return;
+        }
+
+        populateSelectOptions(ui.hissaSelect, "Select Hissa", loadedHissas);
+        setSessionState(
+          "idle",
+          "Loaded " +
+            loadedHissas.length +
+            " Hissa options. Period loading starts in Stage 4.6."
+        );
+        appendLog(
+          "Selected Surnoc '" +
+            selectedSurnoc.text +
+            "' and loaded " +
+            loadedHissas.length +
+            " Hissa options."
         );
       }
     );
@@ -1068,6 +1226,7 @@
     latestHobliRequestId += 1;
     latestVillageRequestId += 1;
     latestGoRequestId += 1;
+    latestSurnocRequestId += 1;
     isOperationBusy = false;
     isVillageSynchronized = false;
     if (!ui.districtSelect.disabled) {
@@ -1107,11 +1266,13 @@
   ui.surveyNoInput.addEventListener("input", () => {
     validateSurveyNumberInput();
     latestGoRequestId += 1;
+    latestSurnocRequestId += 1;
     clearDownstreamControls(DOWNSTREAM_AFTER_VILLAGE);
     updateLoadOptionsButtonState();
     void saveTabDraft(readDraftValues());
   });
   ui.loadOptionsBtn.addEventListener("click", handleLoadPropertyOptions);
+  ui.surnocSelect.addEventListener("change", handleSurnocChange);
   ui.propertyForm.addEventListener("submit", (event) => {
     event.preventDefault();
   });

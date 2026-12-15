@@ -24,9 +24,12 @@ A lightweight Chrome Extension (Manifest V3) for human-paced property record ret
 
 Serve the project folder locally (e.g. `python -m http.server 8000` or `npx serve .`) and open `http://localhost:8000/tests/mock-bhoomi.html` for Stage 4 testing:
 
-| District | Taluk | Hobli | Village | Supported Survey Numbers |
-| --- | --- | --- | --- | --- |
-| `KODAGU` | `PONNAMPETE` | `PONNAMPETE` | `HATURU` | `232`, `101`, `45` |
-| `RAMANAGARA` | `RAMANAGARA` (2nd entry, value `99`) | `BIDADI` (2nd entry, value `21`) | `ABBANAKUPPE` (2nd entry, value `11`) | `10`, `25` |
-| `BAGALKOTE` | `BADAMI` | `BADAMI HOBLI` | `BADAMI HOBLI VILLAGE` | `12` |
+| District | Taluk | Hobli | Village | Supported Survey Numbers | Supported Surnoc | Expected Hissa Options |
+| --- | --- | --- | --- | --- | --- | --- |
+| `KODAGU` | `PONNAMPETE` | `PONNAMPETE` | `HATURU` | `232` | `*` / `*.` | `24`, `22` (x2), `40` (x2), `44` for `*`; unavailable for `*.` |
+| `KODAGU` | `PONNAMPETE` | `PONNAMPETE` | `HATURU` | `101` | `*` | `1`, `2` |
+| `KODAGU` | `PONNAMPETE` | `PONNAMPETE` | `HATURU` | `45` | `*` / `A` | `1`, `2` for `*`; `3A` for `A` |
+| `RAMANAGARA` | `RAMANAGARA` (value `99`) | `BIDADI` (value `21`) | `ABBANAKUPPE` (value `11`) | `10` | `*` (value `1`) / `*` (value `2`) | `1` (x2) for value `1`; `5` for value `2` |
+| `RAMANAGARA` | `RAMANAGARA` (value `99`) | `BIDADI` (value `21`) | `ABBANAKUPPE` (value `11`) | `25` | `*` | `1` |
+| `BAGALKOTE` | `BADAMI` | `BADAMI HOBLI` | `BADAMI HOBLI VILLAGE` | `12` | `*` | `1`, `2` |
 

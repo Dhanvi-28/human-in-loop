@@ -94,6 +94,44 @@
     ]
   };
 
+  const HISSA_BY_SURNOC_KEY = {
+    "KODAGU|4|PONNAMPETE|5|PONNAMPETE|1|HATURU|232|*|*": [
+      { value: "281", text: "24" },
+      { value: "796", text: "22" },
+      { value: "800", text: "22" },
+      { value: "430", text: "40" },
+      { value: "3100", text: "40" },
+      { value: "822", text: "44" }
+    ],
+    // Intentional unavailable Hissa case for Surnoc "*."
+    "KODAGU|4|PONNAMPETE|5|PONNAMPETE|1|HATURU|232|*.|*.": [],
+    "KODAGU|4|PONNAMPETE|5|PONNAMPETE|1|HATURU|101|*|*": [
+      { value: "101", text: "1" },
+      { value: "102", text: "2" }
+    ],
+    "KODAGU|4|PONNAMPETE|5|PONNAMPETE|1|HATURU|45|*|*": [
+      { value: "201", text: "1" },
+      { value: "202", text: "2" }
+    ],
+    "KODAGU|4|PONNAMPETE|5|PONNAMPETE|1|HATURU|45|A|A": [
+      { value: "203", text: "3A" }
+    ],
+    "RAMANAGARA|99|RAMANAGARA|21|BIDADI|11|ABBANAKUPPE|10|1|*": [
+      { value: "301", text: "1" },
+      { value: "302", text: "1" }
+    ],
+    "RAMANAGARA|99|RAMANAGARA|21|BIDADI|11|ABBANAKUPPE|10|2|*": [
+      { value: "401", text: "5" }
+    ],
+    "RAMANAGARA|99|RAMANAGARA|21|BIDADI|11|ABBANAKUPPE|25|*|*": [
+      { value: "501", text: "1" }
+    ],
+    "BAGALKOTE|1|BADAMI|1|BADAMI HOBLI|1|BADAMI HOBLI VILLAGE|12|*|*": [
+      { value: "601", text: "1" },
+      { value: "602", text: "2" }
+    ]
+  };
+
   let pendingTimer = null;
 
   function renderSelect(containerId, selectId, selectName, placeholderText, items, nextTarget) {
@@ -144,6 +182,17 @@
     };
   }
 
+  function resetHissaDropdown() {
+    renderSelect(
+      "hissa-container",
+      "ctl00_MainContent_ddlOHissaNo",
+      "ctl00$MainContent$ddlOHissaNo",
+      "Select Hissa",
+      [],
+      "ctl00$MainContent$ddlOHissaNo"
+    );
+  }
+
   function resetSurnocDropdown() {
     renderSelect(
       "surnoc-container",
@@ -153,6 +202,7 @@
       [],
       "ctl00$MainContent$ddlOSurnocNo"
     );
+    resetHissaDropdown();
   }
 
   function resetSurveyInput() {
@@ -335,6 +385,62 @@
             : "Mock XHR 200 OK: Survey Number cleared.";
         }
       }, 50);
+      return;
+    }
+
+    if (eventTarget === "ctl00$MainContent$ddlOSurnocNo") {
+      const dist = getSelectedMeta("ctl00_MainContent_ddlODist");
+      const taluk = getSelectedMeta("ctl00_MainContent_ddlOTaluk");
+      const hobli = getSelectedMeta("ctl00_MainContent_ddlOHobli");
+      const village = getSelectedMeta("ctl00_MainContent_ddlOVillage");
+      const surveyEl = document.getElementById("ctl00_MainContent_txtOSurveyNo");
+      const surveyNo = surveyEl ? String(surveyEl.value).trim() : "";
+      const surnoc = getSelectedMeta("ctl00_MainContent_ddlOSurnocNo");
+
+      if (statusEl) {
+        statusEl.textContent = "Mock XHR: Loading Hissa options...";
+      }
+
+      pendingTimer = setTimeout(() => {
+        pendingTimer = null;
+        const key =
+          dist && taluk && hobli && village && surveyNo && surnoc
+            ? [
+                dist.text,
+                taluk.value,
+                taluk.text,
+                hobli.value,
+                hobli.text,
+                village.value,
+                village.text,
+                surveyNo,
+                surnoc.value,
+                surnoc.text
+              ].join("|")
+            : "";
+
+        const hissas = HISSA_BY_SURNOC_KEY[key] || [];
+        renderSelect(
+          "hissa-container",
+          "ctl00_MainContent_ddlOHissaNo",
+          "ctl00$MainContent$ddlOHissaNo",
+          "Select Hissa",
+          hissas,
+          "ctl00$MainContent$ddlOHissaNo"
+        );
+
+        if (statusEl) {
+          if (!surnoc) {
+            statusEl.textContent = "Mock XHR 200 OK: Reset Hissa dropdown.";
+          } else if (hissas.length > 0) {
+            statusEl.textContent =
+              "Mock XHR 200 OK: Loaded " + hissas.length + " Hissa options.";
+          } else {
+            statusEl.textContent =
+              "Mock XHR 200 OK: No Hissa records found for Surnoc " + surnoc.text + ".";
+          }
+        }
+      }, 100);
     }
   };
 
@@ -381,6 +487,7 @@
         surnocs,
         "ctl00$MainContent$ddlOSurnocNo"
       );
+      resetHissaDropdown();
 
       if (statusEl) {
         statusEl.textContent =
