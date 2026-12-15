@@ -6,7 +6,10 @@
     CONNECTION_STATUS_CHANGED: "CONNECTION_STATUS_CHANGED",
     GET_DISTRICT_OPTIONS: "GET_DISTRICT_OPTIONS",
     SELECT_DISTRICT: "SELECT_DISTRICT",
-    SELECT_TALUK: "SELECT_TALUK"
+    SELECT_TALUK: "SELECT_TALUK",
+    SELECT_HOBLI: "SELECT_HOBLI",
+    SELECT_VILLAGE: "SELECT_VILLAGE",
+    LOAD_PROPERTY_OPTIONS: "LOAD_PROPERTY_OPTIONS"
   });
 
   const SESSION_STATES = Object.freeze({
@@ -34,6 +37,14 @@
     DOWNSTREAM_AFTER_DISTRICT.slice(1)
   );
 
+  const DOWNSTREAM_AFTER_HOBLI = Object.freeze(
+    DOWNSTREAM_AFTER_DISTRICT.slice(2)
+  );
+
+  const DOWNSTREAM_AFTER_VILLAGE = Object.freeze(
+    DOWNSTREAM_AFTER_DISTRICT.slice(3)
+  );
+
   const MAX_LOG_ENTRIES = 30;
 
   const ui = {
@@ -49,6 +60,10 @@
     talukError: document.getElementById("error-taluk"),
     hobliSelect: document.getElementById("input-hobli"),
     hobliError: document.getElementById("error-hobli"),
+    villageSelect: document.getElementById("input-village"),
+    villageError: document.getElementById("error-village"),
+    surnocSelect: document.getElementById("input-surnoc"),
+    surnocError: document.getElementById("error-surnoc"),
     surveyNoInput: document.getElementById("input-survey-no"),
     surveyNoError: document.getElementById("error-surveyNo"),
     loadOptionsBtn: document.getElementById("load-options-btn"),
@@ -74,8 +89,15 @@
   let loadedDistricts = [];
   let loadedTaluks = [];
   let loadedHoblis = [];
+  let loadedVillages = [];
+  let loadedSurnocs = [];
+  let isVillageSynchronized = false;
+  let isOperationBusy = false;
   let latestDistrictRequestId = 0;
   let latestTalukRequestId = 0;
+  let latestHobliRequestId = 0;
+  let latestVillageRequestId = 0;
+  let latestGoRequestId = 0;
 
   function formatTime(date) {
     return date.toTimeString().slice(0, 8);
@@ -152,8 +174,18 @@
   function clearDownstreamControls(selectList = DOWNSTREAM_AFTER_DISTRICT) {
     if (selectList === DOWNSTREAM_AFTER_DISTRICT) {
       loadedTaluks = [];
+      loadedHoblis = [];
+      loadedVillages = [];
+      isVillageSynchronized = false;
+    } else if (selectList === DOWNSTREAM_AFTER_TALUK) {
+      loadedHoblis = [];
+      loadedVillages = [];
+      isVillageSynchronized = false;
+    } else if (selectList === DOWNSTREAM_AFTER_HOBLI) {
+      loadedVillages = [];
+      isVillageSynchronized = false;
     }
-    loadedHoblis = [];
+    loadedSurnocs = [];
 
     for (const item of selectList) {
       const el = document.getElementById(item.id);
@@ -161,11 +193,32 @@
         setSelectPlaceholder(el, item.placeholder, true);
       }
     }
-    ui.loadOptionsBtn.disabled = true;
+    updateLoadOptionsButtonState();
     ui.startSessionBtn.disabled = true;
     ui.prevYearBtn.disabled = true;
     ui.nextYearBtn.disabled = true;
     ui.retryBtn.disabled = true;
+  }
+
+  function isSurveyNumberValid() {
+    const raw = ui.surveyNoInput.value.trim();
+    return /^\d+$/.test(raw) && Number(raw) > 0;
+  }
+
+  function updateLoadOptionsButtonState() {
+    const hasLocation =
+      Boolean(readSelectedOptionMeta(ui.districtSelect)) &&
+      Boolean(readSelectedOptionMeta(ui.talukSelect)) &&
+      Boolean(readSelectedOptionMeta(ui.hobliSelect)) &&
+      Boolean(readSelectedOptionMeta(ui.villageSelect)) &&
+      isVillageSynchronized;
+
+    ui.loadOptionsBtn.disabled = !(
+      portalMode === "mock" &&
+      hasLocation &&
+      isSurveyNumberValid() &&
+      !isOperationBusy
+    );
   }
 
   function clearValidationErrors() {
@@ -175,6 +228,10 @@
     ui.talukError.textContent = "";
     ui.hobliSelect.classList.remove("input-invalid");
     ui.hobliError.textContent = "";
+    ui.villageSelect.classList.remove("input-invalid");
+    ui.villageError.textContent = "";
+    ui.surnocSelect.classList.remove("input-invalid");
+    ui.surnocError.textContent = "";
     ui.surveyNoInput.classList.remove("input-invalid");
     ui.surveyNoError.textContent = "";
     ui.formSummaryError.textContent = "";
@@ -225,6 +282,7 @@
       district: readSelectedOptionMeta(ui.districtSelect),
       taluk: readSelectedOptionMeta(ui.talukSelect),
       hobli: readSelectedOptionMeta(ui.hobliSelect),
+      village: readSelectedOptionMeta(ui.villageSelect),
       surveyNo: ui.surveyNoInput.value.trim()
     };
   }
@@ -280,7 +338,7 @@
     }
   }
 
-  function loadDistrictOptions() {
+  function loadDistrictOptions(shouldRestoreDraft = false) {
     setSelectPlaceholder(ui.districtSelect, "Loading districts...", true);
     clearDownstreamControls(DOWNSTREAM_AFTER_DISTRICT);
     clearValidationErrors();
@@ -330,7 +388,9 @@
           "Select District",
           loadedDistricts
         );
-        void loadTabDraft(activeTabId);
+        if (shouldRestoreDraft) {
+          void loadTabDraft(activeTabId);
+        }
 
         const suffix =
           portalMode === "mock"
@@ -351,6 +411,9 @@
     clearValidationErrors();
     clearDownstreamControls(DOWNSTREAM_AFTER_DISTRICT);
     latestTalukRequestId += 1;
+    latestHobliRequestId += 1;
+    latestVillageRequestId += 1;
+    latestGoRequestId += 1;
 
     const selected = readSelectedOptionMeta(ui.districtSelect);
     void saveTabDraft(readDraftValues());
@@ -448,6 +511,9 @@
   function handleTalukChange() {
     clearValidationErrors();
     clearDownstreamControls(DOWNSTREAM_AFTER_TALUK);
+    latestHobliRequestId += 1;
+    latestVillageRequestId += 1;
+    latestGoRequestId += 1;
 
     const selectedDistrict = readSelectedOptionMeta(ui.districtSelect);
     const selectedTaluk = readSelectedOptionMeta(ui.talukSelect);
@@ -533,7 +599,7 @@
         populateSelectOptions(ui.hobliSelect, "Select Hobli", loadedHoblis);
         setSessionState(
           "idle",
-          "Loaded " + loadedHoblis.length + " Hobli options. Village starts in Stage 4.3."
+          "Loaded " + loadedHoblis.length + " Hobli options. Select Hobli."
         );
         appendLog(
           "Selected Taluk '" +
@@ -541,6 +607,346 @@
             "' and loaded " +
             loadedHoblis.length +
             " Hobli options."
+        );
+      }
+    );
+  }
+
+  function handleHobliChange() {
+    clearValidationErrors();
+    clearDownstreamControls(DOWNSTREAM_AFTER_HOBLI);
+    latestVillageRequestId += 1;
+    latestGoRequestId += 1;
+
+    const selectedDistrict = readSelectedOptionMeta(ui.districtSelect);
+    const selectedTaluk = readSelectedOptionMeta(ui.talukSelect);
+    const selectedHobli = readSelectedOptionMeta(ui.hobliSelect);
+    void saveTabDraft(readDraftValues());
+
+    if (!selectedHobli) {
+      latestHobliRequestId += 1;
+      setSessionState("idle", "Select Hobli to load Village options.");
+      return;
+    }
+
+    if (!selectedDistrict || !selectedTaluk) {
+      setSessionState("error", "Select District and Taluk before selecting Hobli.");
+      return;
+    }
+
+    if (portalMode !== "mock") {
+      setSessionState(
+        "idle",
+        "Live portal automation is disabled until permission is confirmed."
+      );
+      return;
+    }
+
+    latestHobliRequestId += 1;
+    const requestId = latestHobliRequestId;
+    const targetTabId = activeTabId;
+
+    ui.districtSelect.disabled = true;
+    ui.talukSelect.disabled = true;
+    ui.hobliSelect.disabled = true;
+    setSelectPlaceholder(ui.villageSelect, "Loading villages...", true);
+    setSessionState(
+      "configuring",
+      "Selecting Hobli and waiting for Village options..."
+    );
+
+    chrome.runtime.sendMessage(
+      {
+        type: MSG.SELECT_HOBLI,
+        tabId: targetTabId,
+        payload: {
+          requestId,
+          district: selectedDistrict,
+          taluk: selectedTaluk,
+          hobli: selectedHobli
+        }
+      },
+      (response) => {
+        if (requestId !== latestHobliRequestId || targetTabId !== activeTabId) {
+          return;
+        }
+
+        ui.districtSelect.disabled = false;
+        ui.talukSelect.disabled = false;
+        ui.hobliSelect.disabled = false;
+
+        if (chrome.runtime.lastError || !response) {
+          setSelectPlaceholder(ui.villageSelect, "Failed to load villages", true);
+          ui.villageError.textContent = "Failed to communicate with mock page.";
+          setSessionState("error", "Could not load Village options.");
+          appendLog("Hobli-to-Village update failed (no response).", "error");
+          return;
+        }
+
+        if (!response.ok) {
+          setSelectPlaceholder(ui.villageSelect, "Village load failed", true);
+          ui.villageError.textContent =
+            response.message || "Village update failed.";
+          setSessionState("error", response.message || "Village update failed.");
+          appendLog(response.message || "Village update failed.", "error");
+          return;
+        }
+
+        loadedVillages = Array.isArray(response.villageOptions)
+          ? response.villageOptions
+          : [];
+
+        if (loadedVillages.length === 0) {
+          setSelectPlaceholder(ui.villageSelect, "No villages available", true);
+          setSessionState("error", "No Village options returned for Hobli.");
+          appendLog("No Village options returned for selected Hobli.", "warn");
+          return;
+        }
+
+        populateSelectOptions(ui.villageSelect, "Select Village", loadedVillages);
+        setSessionState(
+          "idle",
+          "Loaded " +
+            loadedVillages.length +
+            " Village options. Select Village."
+        );
+        appendLog(
+          "Selected Hobli '" +
+            selectedHobli.text +
+            "' and loaded " +
+            loadedVillages.length +
+            " Village options."
+        );
+      }
+    );
+  }
+
+  function handleVillageChange() {
+    clearValidationErrors();
+    isVillageSynchronized = false;
+    latestGoRequestId += 1;
+    clearDownstreamControls(DOWNSTREAM_AFTER_VILLAGE);
+
+    const selectedDistrict = readSelectedOptionMeta(ui.districtSelect);
+    const selectedTaluk = readSelectedOptionMeta(ui.talukSelect);
+    const selectedHobli = readSelectedOptionMeta(ui.hobliSelect);
+    const selectedVillage = readSelectedOptionMeta(ui.villageSelect);
+    void saveTabDraft(readDraftValues());
+
+    if (!selectedVillage) {
+      latestVillageRequestId += 1;
+      updateLoadOptionsButtonState();
+      setSessionState("idle", "Select Village to continue.");
+      return;
+    }
+
+    if (!selectedDistrict || !selectedTaluk || !selectedHobli) {
+      setSessionState(
+        "error",
+        "Select District, Taluk, and Hobli before selecting Village."
+      );
+      return;
+    }
+
+    if (portalMode !== "mock") {
+      setSessionState(
+        "idle",
+        "Live portal automation is disabled until permission is confirmed."
+      );
+      return;
+    }
+
+    latestVillageRequestId += 1;
+    const requestId = latestVillageRequestId;
+    const targetTabId = activeTabId;
+
+    isOperationBusy = true;
+    ui.districtSelect.disabled = true;
+    ui.talukSelect.disabled = true;
+    ui.hobliSelect.disabled = true;
+    ui.villageSelect.disabled = true;
+    updateLoadOptionsButtonState();
+    setSessionState("configuring", "Synchronizing Village with mock page...");
+
+    chrome.runtime.sendMessage(
+      {
+        type: MSG.SELECT_VILLAGE,
+        tabId: targetTabId,
+        payload: {
+          requestId,
+          district: selectedDistrict,
+          taluk: selectedTaluk,
+          hobli: selectedHobli,
+          village: selectedVillage
+        }
+      },
+      (response) => {
+        if (requestId !== latestVillageRequestId || targetTabId !== activeTabId) {
+          return;
+        }
+
+        isOperationBusy = false;
+        ui.districtSelect.disabled = false;
+        ui.talukSelect.disabled = false;
+        ui.hobliSelect.disabled = false;
+        ui.villageSelect.disabled = false;
+
+        if (chrome.runtime.lastError || !response || !response.ok) {
+          const msg =
+            (response && response.message) || "Failed to synchronize Village.";
+          ui.villageError.textContent = msg;
+          setSessionState("error", msg);
+          appendLog(msg, "error");
+          updateLoadOptionsButtonState();
+          return;
+        }
+
+        isVillageSynchronized = true;
+        updateLoadOptionsButtonState();
+        setSessionState(
+          "idle",
+          "Village synchronized. Enter Survey Number and click Load Property Options."
+        );
+        appendLog("Selected Village '" + selectedVillage.text + "'.");
+      }
+    );
+  }
+
+  function handleLoadPropertyOptions() {
+    clearValidationErrors();
+
+    if (isOperationBusy) {
+      return;
+    }
+
+    const selectedDistrict = readSelectedOptionMeta(ui.districtSelect);
+    const selectedTaluk = readSelectedOptionMeta(ui.talukSelect);
+    const selectedHobli = readSelectedOptionMeta(ui.hobliSelect);
+    const selectedVillage = readSelectedOptionMeta(ui.villageSelect);
+    const surveyNo = ui.surveyNoInput.value.trim();
+
+    if (
+      !selectedDistrict ||
+      !selectedTaluk ||
+      !selectedHobli ||
+      !selectedVillage ||
+      !isVillageSynchronized
+    ) {
+      setSessionState(
+        "error",
+        "Complete all location selections before loading property options."
+      );
+      return;
+    }
+
+    if (!isSurveyNumberValid()) {
+      ui.surveyNoInput.classList.add("input-invalid");
+      ui.surveyNoError.textContent = "Enter a valid positive survey number.";
+      setSessionState("error", "Enter a valid numeric Survey Number.");
+      return;
+    }
+
+    if (portalMode !== "mock") {
+      setSessionState(
+        "idle",
+        "Live portal automation is disabled until permission is confirmed."
+      );
+      return;
+    }
+
+    clearDownstreamControls(DOWNSTREAM_AFTER_VILLAGE);
+    latestGoRequestId += 1;
+    const requestId = latestGoRequestId;
+    const targetTabId = activeTabId;
+
+    isOperationBusy = true;
+    ui.districtSelect.disabled = true;
+    ui.talukSelect.disabled = true;
+    ui.hobliSelect.disabled = true;
+    ui.villageSelect.disabled = true;
+    ui.surveyNoInput.disabled = true;
+    updateLoadOptionsButtonState();
+    setSelectPlaceholder(ui.surnocSelect, "Loading surnocs...", true);
+    setSessionState(
+      "loading",
+      "Submitting Survey Number and clicking Go on mock page..."
+    );
+
+    chrome.runtime.sendMessage(
+      {
+        type: MSG.LOAD_PROPERTY_OPTIONS,
+        tabId: targetTabId,
+        payload: {
+          requestId,
+          district: selectedDistrict,
+          taluk: selectedTaluk,
+          hobli: selectedHobli,
+          village: selectedVillage,
+          surveyNo
+        }
+      },
+      (response) => {
+        if (requestId !== latestGoRequestId || targetTabId !== activeTabId) {
+          return;
+        }
+
+        isOperationBusy = false;
+        ui.districtSelect.disabled = false;
+        ui.talukSelect.disabled = false;
+        ui.hobliSelect.disabled = false;
+        ui.villageSelect.disabled = false;
+        ui.surveyNoInput.disabled = false;
+        updateLoadOptionsButtonState();
+
+        if (chrome.runtime.lastError || !response) {
+          setSelectPlaceholder(ui.surnocSelect, "Surnoc load failed", true);
+          ui.surnocError.textContent = "Failed to communicate with mock page.";
+          setSessionState("error", "Could not load Surnoc options.");
+          appendLog("GO operation failed (no response).", "error");
+          return;
+        }
+
+        if (!response.ok) {
+          const unavailable = response.code === "PROPERTY_UNAVAILABLE";
+          setSelectPlaceholder(
+            ui.surnocSelect,
+            unavailable ? "No Surnoc records found" : "Surnoc load failed",
+            true
+          );
+          ui.surnocError.textContent =
+            response.message || "No Surnoc options found.";
+          setSessionState("error", response.message || "Property lookup failed.");
+          appendLog(
+            response.message || "Property lookup failed.",
+            unavailable ? "warn" : "error"
+          );
+          return;
+        }
+
+        loadedSurnocs = Array.isArray(response.surnocOptions)
+          ? response.surnocOptions
+          : [];
+
+        if (loadedSurnocs.length === 0) {
+          setSelectPlaceholder(ui.surnocSelect, "No Surnoc options", true);
+          setSessionState("error", "No Surnoc options returned.");
+          appendLog("No Surnoc options returned for Survey No " + surveyNo + ".", "warn");
+          return;
+        }
+
+        populateSelectOptions(ui.surnocSelect, "Select Surnoc", loadedSurnocs);
+        setSessionState(
+          "idle",
+          "Loaded " +
+            loadedSurnocs.length +
+            " Surnoc options. Surnoc-to-Hissa starts in Stage 4.5."
+        );
+        appendLog(
+          "GO succeeded for Survey No " +
+            surveyNo +
+            "; loaded " +
+            loadedSurnocs.length +
+            " Surnoc options."
         );
       }
     );
@@ -581,12 +987,10 @@
 
       if (isOldYearTabActive) {
         if (
-          tabChanged ||
-          oldYearChanged ||
-          loadedDistricts.length === 0 ||
-          ui.districtSelect.disabled
+          !isOperationBusy &&
+          (tabChanged || oldYearChanged || loadedDistricts.length === 0)
         ) {
-          loadDistrictOptions();
+          loadDistrictOptions(tabChanged);
         }
       } else {
         loadedDistricts = [];
@@ -661,6 +1065,11 @@
   async function handleNewProperty() {
     latestDistrictRequestId += 1;
     latestTalukRequestId += 1;
+    latestHobliRequestId += 1;
+    latestVillageRequestId += 1;
+    latestGoRequestId += 1;
+    isOperationBusy = false;
+    isVillageSynchronized = false;
     if (!ui.districtSelect.disabled) {
       ui.districtSelect.selectedIndex = 0;
     }
@@ -693,13 +1102,16 @@
   ui.refreshBtn.addEventListener("click", requestConnectionStatus);
   ui.districtSelect.addEventListener("change", handleDistrictChange);
   ui.talukSelect.addEventListener("change", handleTalukChange);
-  ui.hobliSelect.addEventListener("change", () => {
-    void saveTabDraft(readDraftValues());
-  });
+  ui.hobliSelect.addEventListener("change", handleHobliChange);
+  ui.villageSelect.addEventListener("change", handleVillageChange);
   ui.surveyNoInput.addEventListener("input", () => {
     validateSurveyNumberInput();
+    latestGoRequestId += 1;
+    clearDownstreamControls(DOWNSTREAM_AFTER_VILLAGE);
+    updateLoadOptionsButtonState();
     void saveTabDraft(readDraftValues());
   });
+  ui.loadOptionsBtn.addEventListener("click", handleLoadPropertyOptions);
   ui.propertyForm.addEventListener("submit", (event) => {
     event.preventDefault();
   });

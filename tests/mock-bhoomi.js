@@ -27,7 +27,6 @@
     ]
   };
 
-  // Keyed by "DISTRICT|TALUK_VALUE|TALUK_TEXT" to distinguish duplicate Taluk labels.
   const HOBLIS_BY_TALUK_KEY = {
     "KODAGU|4|PONNAMPETE": [
       { value: "6", text: "BALELE" },
@@ -46,8 +45,52 @@
     ],
     "RAMANAGARA|99|RAMANAGARA": [
       { value: "20", text: "BIDADI" },
-      // Intentional duplicate label with distinct value for testing
       { value: "21", text: "BIDADI" }
+    ]
+  };
+
+  const VILLAGES_BY_HOBLI_KEY = {
+    "KODAGU|4|PONNAMPETE|5|PONNAMPETE": [
+      { value: "12", text: "ARUVATTOKLU" },
+      { value: "8", text: "ATTURU" },
+      { value: "1", text: "HATURU" },
+      { value: "7", text: "KAIKERI" },
+      { value: "4", text: "KANURU" }
+    ],
+    "KODAGU|4|PONNAMPETE|6|BALELE": [
+      { value: "1", text: "BALELE" },
+      { value: "2", text: "DEVANURU" }
+    ],
+    "RAMANAGARA|99|RAMANAGARA|20|BIDADI": [
+      { value: "1", text: "BIDADI KASABA" }
+    ],
+    "RAMANAGARA|99|RAMANAGARA|21|BIDADI": [
+      { value: "10", text: "ABBANAKUPPE" },
+      { value: "11", text: "ABBANAKUPPE" }
+    ]
+  };
+
+  const SURNOC_BY_SURVEY_KEY = {
+    "KODAGU|4|PONNAMPETE|5|PONNAMPETE|1|HATURU|232": [
+      { value: "*", text: "*" },
+      { value: "*.", text: "*." }
+    ],
+    "KODAGU|4|PONNAMPETE|5|PONNAMPETE|1|HATURU|101": [
+      { value: "*", text: "*" }
+    ],
+    "KODAGU|4|PONNAMPETE|5|PONNAMPETE|1|HATURU|45": [
+      { value: "*", text: "*" },
+      { value: "A", text: "A" }
+    ],
+    "RAMANAGARA|99|RAMANAGARA|21|BIDADI|11|ABBANAKUPPE|10": [
+      { value: "1", text: "*" },
+      { value: "2", text: "*" }
+    ],
+    "RAMANAGARA|99|RAMANAGARA|21|BIDADI|11|ABBANAKUPPE|25": [
+      { value: "*", text: "*" }
+    ],
+    "BAGALKOTE|1|BADAMI|1|BADAMI HOBLI|1|BADAMI HOBLI VILLAGE|12": [
+      { value: "*", text: "*" }
     ]
   };
 
@@ -101,6 +144,38 @@
     };
   }
 
+  function resetSurnocDropdown() {
+    renderSelect(
+      "surnoc-container",
+      "ctl00_MainContent_ddlOSurnocNo",
+      "ctl00$MainContent$ddlOSurnocNo",
+      "Select Surnoc",
+      [],
+      "ctl00$MainContent$ddlOSurnocNo"
+    );
+  }
+
+  function resetSurveyInput() {
+    const surveyEl = document.getElementById("ctl00_MainContent_txtOSurveyNo");
+    if (surveyEl) {
+      surveyEl.value = "";
+      surveyEl.disabled = true;
+    }
+    resetSurnocDropdown();
+  }
+
+  function resetVillageDropdown() {
+    renderSelect(
+      "village-container",
+      "ctl00_MainContent_ddlOVillage",
+      "ctl00$MainContent$ddlOVillage",
+      "Select Village",
+      [],
+      "ctl00$MainContent$ddlOVillage"
+    );
+    resetSurveyInput();
+  }
+
   window.__doPostBack = function (eventTarget) {
     const statusEl = document.getElementById("mock-status");
 
@@ -126,7 +201,6 @@
           taluks,
           "ctl00$MainContent$ddlOTaluk"
         );
-        // Reset downstream Hobli whenever District changes.
         renderSelect(
           "hobli-container",
           "ctl00_MainContent_ddlOHobli",
@@ -135,12 +209,13 @@
           [],
           "ctl00$MainContent$ddlOHobli"
         );
+        resetVillageDropdown();
         if (statusEl) {
           statusEl.textContent = dist
             ? "Mock XHR 200 OK: Loaded " + taluks.length + " Taluks for " + dist.text + "."
             : "Mock XHR 200 OK: Reset Taluk dropdown.";
         }
-      }, 120);
+      }, 100);
       return;
     }
 
@@ -168,14 +243,161 @@
           hoblis,
           "ctl00$MainContent$ddlOHobli"
         );
+        resetVillageDropdown();
         if (statusEl) {
           statusEl.textContent = taluk
             ? "Mock XHR 200 OK: Loaded " + hoblis.length + " Hoblis for " + taluk.text + "."
             : "Mock XHR 200 OK: Reset Hobli dropdown.";
         }
-      }, 120);
+      }, 100);
+      return;
+    }
+
+    if (eventTarget === "ctl00$MainContent$ddlOHobli") {
+      const dist = getSelectedMeta("ctl00_MainContent_ddlODist");
+      const taluk = getSelectedMeta("ctl00_MainContent_ddlOTaluk");
+      const hobli = getSelectedMeta("ctl00_MainContent_ddlOHobli");
+      if (statusEl) {
+        statusEl.textContent = "Mock XHR: Loading Village options...";
+      }
+
+      pendingTimer = setTimeout(() => {
+        pendingTimer = null;
+        const key =
+          dist && taluk && hobli
+            ? dist.text +
+              "|" +
+              taluk.value +
+              "|" +
+              taluk.text +
+              "|" +
+              hobli.value +
+              "|" +
+              hobli.text
+            : "";
+        const defaultVillages =
+          hobli && !VILLAGES_BY_HOBLI_KEY[key]
+            ? [{ value: "1", text: hobli.text + " VILLAGE" }]
+            : [];
+        const villages = hobli ? VILLAGES_BY_HOBLI_KEY[key] || defaultVillages : [];
+
+        renderSelect(
+          "village-container",
+          "ctl00_MainContent_ddlOVillage",
+          "ctl00$MainContent$ddlOVillage",
+          "Select Village",
+          villages,
+          "ctl00$MainContent$ddlOVillage"
+        );
+        resetSurveyInput();
+        if (statusEl) {
+          statusEl.textContent = hobli
+            ? "Mock XHR 200 OK: Loaded " + villages.length + " Villages for " + hobli.text + "."
+            : "Mock XHR 200 OK: Reset Village dropdown.";
+        }
+      }, 100);
+      return;
+    }
+
+    if (eventTarget === "ctl00$MainContent$ddlOVillage") {
+      const village = getSelectedMeta("ctl00_MainContent_ddlOVillage");
+      pendingTimer = setTimeout(() => {
+        pendingTimer = null;
+        const surveyEl = document.getElementById("ctl00_MainContent_txtOSurveyNo");
+        if (surveyEl) {
+          surveyEl.disabled = !village;
+          if (!village) {
+            surveyEl.value = "";
+          }
+        }
+        resetSurnocDropdown();
+        if (statusEl) {
+          statusEl.textContent = village
+            ? "Mock XHR 200 OK: Selected Village " + village.text + ". Enter Survey Number."
+            : "Mock XHR 200 OK: Reset Survey Number.";
+        }
+      }, 60);
+      return;
+    }
+
+    if (eventTarget === "ctl00$MainContent$txtOSurveyNo") {
+      const surveyEl = document.getElementById("ctl00_MainContent_txtOSurveyNo");
+      const val = surveyEl ? String(surveyEl.value).trim() : "";
+      if (statusEl) {
+        statusEl.textContent = "Mock XHR: Validating Survey Number " + val + "...";
+      }
+      pendingTimer = setTimeout(() => {
+        pendingTimer = null;
+        resetSurnocDropdown();
+        if (statusEl) {
+          statusEl.textContent = val
+            ? "Mock XHR 200 OK: Survey Number " + val + " ready for Go."
+            : "Mock XHR 200 OK: Survey Number cleared.";
+        }
+      }, 50);
     }
   };
+
+  function handleGoClick() {
+    const statusEl = document.getElementById("mock-status");
+    const dist = getSelectedMeta("ctl00_MainContent_ddlODist");
+    const taluk = getSelectedMeta("ctl00_MainContent_ddlOTaluk");
+    const hobli = getSelectedMeta("ctl00_MainContent_ddlOHobli");
+    const village = getSelectedMeta("ctl00_MainContent_ddlOVillage");
+    const surveyEl = document.getElementById("ctl00_MainContent_txtOSurveyNo");
+    const surveyNo = surveyEl ? String(surveyEl.value).trim() : "";
+
+    if (pendingTimer) {
+      clearTimeout(pendingTimer);
+      pendingTimer = null;
+    }
+
+    if (statusEl) {
+      statusEl.textContent = "Mock XHR: Running Go for Survey No " + surveyNo + "...";
+    }
+
+    pendingTimer = setTimeout(() => {
+      pendingTimer = null;
+      const key =
+        dist && taluk && hobli && village && surveyNo
+          ? [
+              dist.text,
+              taluk.value,
+              taluk.text,
+              hobli.value,
+              hobli.text,
+              village.value,
+              village.text,
+              surveyNo
+            ].join("|")
+          : "";
+
+      const surnocs = SURNOC_BY_SURVEY_KEY[key] || [];
+      renderSelect(
+        "surnoc-container",
+        "ctl00_MainContent_ddlOSurnocNo",
+        "ctl00$MainContent$ddlOSurnocNo",
+        "Select Surnoc",
+        surnocs,
+        "ctl00$MainContent$ddlOSurnocNo"
+      );
+
+      if (statusEl) {
+        statusEl.textContent =
+          surnocs.length > 0
+            ? "Mock XHR 200 OK: Loaded " + surnocs.length + " Surnoc options."
+            : "Mock XHR 200 OK: No Surnoc records found for Survey No " + surveyNo + ".";
+      }
+    }, 100);
+  }
+
+  const goBtn = document.getElementById("ctl00_MainContent_btnOGO");
+  if (goBtn) {
+    goBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      handleGoClick();
+    });
+  }
 
   const form = document.getElementById("aspnetForm");
   if (form) {

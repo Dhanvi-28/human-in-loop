@@ -6,7 +6,10 @@ const MSG = Object.freeze({
   CONNECTION_STATUS_CHANGED: "CONNECTION_STATUS_CHANGED",
   GET_DISTRICT_OPTIONS: "GET_DISTRICT_OPTIONS",
   SELECT_DISTRICT: "SELECT_DISTRICT",
-  SELECT_TALUK: "SELECT_TALUK"
+  SELECT_TALUK: "SELECT_TALUK",
+  SELECT_HOBLI: "SELECT_HOBLI",
+  SELECT_VILLAGE: "SELECT_VILLAGE",
+  LOAD_PROPERTY_OPTIONS: "LOAD_PROPERTY_OPTIONS"
 });
 
 function configureSidePanelBehavior() {
@@ -275,7 +278,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   if (
     message.type === MSG.SELECT_DISTRICT ||
-    message.type === MSG.SELECT_TALUK
+    message.type === MSG.SELECT_TALUK ||
+    message.type === MSG.SELECT_HOBLI ||
+    message.type === MSG.SELECT_VILLAGE ||
+    message.type === MSG.LOAD_PROPERTY_OPTIONS
   ) {
     handleMockCascadeMessage(message)
       .then((result) => sendResponse(result))

@@ -137,14 +137,17 @@
 
           <div class="field">
             <label for="ctl00_MainContent_ddlOVillage">Village</label>
-            <select
-              id="ctl00_MainContent_ddlOVillage"
-              name="ctl00$MainContent$ddlOVillage"
-              class="form-control"
-              disabled="disabled"
-            >
-              <option value="Select Village">Select Village</option>
-            </select>
+            <span id="village-container">
+              <select
+                id="ctl00_MainContent_ddlOVillage"
+                name="ctl00$MainContent$ddlOVillage"
+                class="form-control"
+                disabled="disabled"
+                onchange="javascript:setTimeout('__doPostBack(\'ctl00$MainContent$ddlOVillage\',\'\')', 0)"
+              >
+                <option value="Select Village">Select Village</option>
+              </select>
+            </span>
           </div>
 
           <div class="field">
@@ -155,6 +158,7 @@
               name="ctl00$MainContent$txtOSurveyNo"
               class="form-control"
               disabled="disabled"
+              onchange="javascript:setTimeout('__doPostBack(\'ctl00$MainContent$txtOSurveyNo\',\'\')', 0)"
             />
           </div>
 
@@ -167,6 +171,21 @@
               value="Go"
               class="btn btn-primary"
             />
+          </div>
+
+          <div class="field">
+            <label for="ctl00_MainContent_ddlOSurnocNo">Surnoc</label>
+            <span id="surnoc-container">
+              <select
+                id="ctl00_MainContent_ddlOSurnocNo"
+                name="ctl00$MainContent$ddlOSurnocNo"
+                class="form-control"
+                disabled="disabled"
+                onchange="javascript:setTimeout('__doPostBack(\'ctl00$MainContent$ddlOSurnocNo\',\'\')', 0)"
+              >
+                <option value="Select Surnoc">Select Surnoc</option>
+              </select>
+            </span>
           </div>
         </div>
 

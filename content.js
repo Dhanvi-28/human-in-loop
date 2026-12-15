@@ -9,7 +9,10 @@
     PING: "PING",
     GET_DISTRICT_OPTIONS: "GET_DISTRICT_OPTIONS",
     SELECT_DISTRICT: "SELECT_DISTRICT",
-    SELECT_TALUK: "SELECT_TALUK"
+    SELECT_TALUK: "SELECT_TALUK",
+    SELECT_HOBLI: "SELECT_HOBLI",
+    SELECT_VILLAGE: "SELECT_VILLAGE",
+    LOAD_PROPERTY_OPTIONS: "LOAD_PROPERTY_OPTIONS"
   });
 
   const DEFAULT_WAIT_TIMEOUT_MS = 10000;
@@ -380,6 +383,531 @@
     return result;
   }
 
+  async function handleSelectHobli(payload) {
+    const result = await selectCascadeStep({
+      requestId: payload && payload.requestId,
+      parentChecks: [
+        {
+          selector: BHOOMI_CONFIG.OLD_YEAR.district,
+          expected: payload && payload.district,
+          label: "District"
+        },
+        {
+          selector: BHOOMI_CONFIG.OLD_YEAR.taluk,
+          expected: payload && payload.taluk,
+          label: "Taluk"
+        }
+      ],
+      targetSelector: BHOOMI_CONFIG.OLD_YEAR.hobli,
+      targetOption: payload && payload.hobli,
+      targetLabel: "Hobli",
+      dependentSelector: BHOOMI_CONFIG.OLD_YEAR.village,
+      dependentLabel: "Village",
+      timeoutCode: "VILLAGE_LOAD_TIMEOUT"
+    });
+    if (result.ok) {
+      return { ...result, villageOptions: result.options };
+    }
+    return result;
+  }
+
+  function waitForElementEnabled(selector, label, timeoutMs) {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      let observer = null;
+      let timer = null;
+
+      function cleanup() {
+        if (observer) {
+          observer.disconnect();
+          observer = null;
+        }
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+      }
+
+      function checkReady() {
+        if (settled) {
+          return;
+        }
+        const el = document.querySelector(selector);
+        if (el && !el.disabled && isElementVisible(selector)) {
+          settled = true;
+          cleanup();
+          resolve(el);
+        }
+      }
+
+      observer = new MutationObserver(checkReady);
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["disabled"]
+      });
+
+      timer = setTimeout(() => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        cleanup();
+        reject(new Error("Timed out waiting for " + label + " to become enabled."));
+      }, timeoutMs);
+
+      checkReady();
+    });
+  }
+
+  async function handleSelectVillage(payload) {
+    if (!isLocalMockPage()) {
+      return {
+        ok: false,
+        code: "LIVE_AUTOMATION_DISABLED",
+        message:
+          "Automated selection on the live Bhoomi portal is disabled until portal permission is confirmed."
+      };
+    }
+
+    if (inFlightRequestId !== null) {
+      return {
+        ok: false,
+        code: "OPERATION_IN_FLIGHT",
+        message: "Another selection operation is already in progress."
+      };
+    }
+
+    const activeId = (payload && payload.requestId) || Date.now();
+    inFlightRequestId = activeId;
+
+    try {
+      const parentChecks = [
+        {
+          selector: BHOOMI_CONFIG.OLD_YEAR.district,
+          expected: payload && payload.district,
+          label: "District"
+        },
+        {
+          selector: BHOOMI_CONFIG.OLD_YEAR.taluk,
+          expected: payload && payload.taluk,
+          label: "Taluk"
+        },
+        {
+          selector: BHOOMI_CONFIG.OLD_YEAR.hobli,
+          expected: payload && payload.hobli,
+          label: "Hobli"
+        }
+      ];
+
+      for (const parent of parentChecks) {
+        const check = validateActiveSelection(
+          parent.selector,
+          parent.expected,
+          parent.label
+        );
+        if (!check.ok) {
+          return { ...check, requestId: activeId };
+        }
+      }
+
+      const villageEl = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.village);
+      if (
+        !villageEl ||
+        !isElementVisible(BHOOMI_CONFIG.OLD_YEAR.village) ||
+        villageEl.disabled
+      ) {
+        return {
+          ok: false,
+          requestId: activeId,
+          code: "TARGET_UNAVAILABLE",
+          message: "Village dropdown is not ready in the current DOM."
+        };
+      }
+
+      const preValidation = validateSelectOption(
+        villageEl,
+        payload && payload.village,
+        "Village"
+      );
+      if (!preValidation.ok) {
+        return { ...preValidation, requestId: activeId };
+      }
+
+      villageEl.selectedIndex = payload.village.index;
+      villageEl.dispatchEvent(new Event("change", { bubbles: true }));
+
+      await waitForElementEnabled(
+        BHOOMI_CONFIG.OLD_YEAR.surveyNo,
+        "Survey Number",
+        (payload && payload.timeoutMs) || DEFAULT_WAIT_TIMEOUT_MS
+      );
+
+      for (const parent of parentChecks) {
+        const postCheck = validateActiveSelection(
+          parent.selector,
+          parent.expected,
+          parent.label
+        );
+        if (!postCheck.ok) {
+          return {
+            ok: false,
+            requestId: activeId,
+            code: "POST_UPDATE_VALIDATION_FAILED",
+            message: parent.label + " selection changed unexpectedly after Village update."
+          };
+        }
+      }
+
+      const postVillage = validateActiveSelection(
+        BHOOMI_CONFIG.OLD_YEAR.village,
+        payload && payload.village,
+        "Village"
+      );
+      if (!postVillage.ok) {
+        return {
+          ok: false,
+          requestId: activeId,
+          code: "POST_UPDATE_VALIDATION_FAILED",
+          message: "Village selection could not be verified after update."
+        };
+      }
+
+      return {
+        ok: true,
+        requestId: activeId
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        requestId: activeId,
+        code: "VILLAGE_SYNC_TIMEOUT",
+        message: error.message || "Failed to synchronize Village selection."
+      };
+    } finally {
+      if (inFlightRequestId === activeId) {
+        inFlightRequestId = null;
+      }
+    }
+  }
+
+  function waitForSurveyPostbackSettle(surveyNo, timeoutMs) {
+    return new Promise((resolve) => {
+      let settled = false;
+      let observer = null;
+      let timer = null;
+      let idleTimer = null;
+
+      function finish() {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        if (observer) {
+          observer.disconnect();
+          observer = null;
+        }
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        if (idleTimer) {
+          clearTimeout(idleTimer);
+          idleTimer = null;
+        }
+        resolve();
+      }
+
+      function checkStatus() {
+        const statusEl = document.querySelector("#mock-status");
+        const statusText = statusEl ? (statusEl.textContent || "").trim() : "";
+
+        if (statusText.includes("ready for Go")) {
+          finish();
+          return;
+        }
+
+        // If no validating state started after the macrotask, settle cleanly.
+        if (!statusText.includes("Validating Survey Number")) {
+          if (idleTimer) {
+            clearTimeout(idleTimer);
+          }
+          idleTimer = setTimeout(finish, 30);
+        }
+      }
+
+      observer = new MutationObserver(checkStatus);
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true
+      });
+
+      timer = setTimeout(finish, Math.min(timeoutMs, 1000));
+
+      // Yield past any inline onchange setTimeout(..., 0) before checking.
+      setTimeout(checkStatus, 20);
+    });
+  }
+
+  function waitForSurnocOrUnavailable(prevEl, prevSnapshot, timeoutMs) {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      let observer = null;
+      let timer = null;
+
+      function cleanup() {
+        if (observer) {
+          observer.disconnect();
+          observer = null;
+        }
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+      }
+
+      function checkState() {
+        if (settled) {
+          return;
+        }
+
+        const currentEl = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.surnoc);
+        if (currentEl && !currentEl.disabled) {
+          const nodeReplaced = currentEl !== prevEl;
+          const optionsChanged = serializeOptions(currentEl) !== prevSnapshot;
+          const options = readOptionsFromSelect(currentEl);
+          if ((nodeReplaced || optionsChanged) && options.length > 0) {
+            settled = true;
+            cleanup();
+            resolve({ found: true, options });
+            return;
+          }
+        }
+
+        const statusEl = document.querySelector("#mock-status");
+        const statusText = statusEl ? (statusEl.textContent || "").trim() : "";
+        if (statusText.includes("No Surnoc records found")) {
+          settled = true;
+          cleanup();
+          resolve({ found: false, message: statusText });
+        }
+      }
+
+      observer = new MutationObserver(checkState);
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: ["disabled"]
+      });
+
+      timer = setTimeout(() => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        cleanup();
+        reject(new Error("Timed out waiting for Surnoc dropdown to update."));
+      }, timeoutMs);
+
+      checkState();
+    });
+  }
+
+  async function handleLoadPropertyOptions(payload) {
+    if (!isLocalMockPage()) {
+      return {
+        ok: false,
+        code: "LIVE_AUTOMATION_DISABLED",
+        message:
+          "Automated selection on the live Bhoomi portal is disabled until portal permission is confirmed."
+      };
+    }
+
+    if (inFlightRequestId !== null) {
+      return {
+        ok: false,
+        code: "OPERATION_IN_FLIGHT",
+        message: "Another property operation is already in progress."
+      };
+    }
+
+    const activeId = (payload && payload.requestId) || Date.now();
+    inFlightRequestId = activeId;
+
+    try {
+      const surveyNo =
+        payload && typeof payload.surveyNo === "string"
+          ? payload.surveyNo.trim()
+          : "";
+
+      if (!/^\d+$/.test(surveyNo) || Number(surveyNo) <= 0) {
+        return {
+          ok: false,
+          requestId: activeId,
+          code: "INVALID_SURVEY_NUMBER",
+          message: "Enter a valid positive numeric Survey Number."
+        };
+      }
+
+      const locationChecks = [
+        {
+          selector: BHOOMI_CONFIG.OLD_YEAR.district,
+          expected: payload && payload.district,
+          label: "District"
+        },
+        {
+          selector: BHOOMI_CONFIG.OLD_YEAR.taluk,
+          expected: payload && payload.taluk,
+          label: "Taluk"
+        },
+        {
+          selector: BHOOMI_CONFIG.OLD_YEAR.hobli,
+          expected: payload && payload.hobli,
+          label: "Hobli"
+        },
+        {
+          selector: BHOOMI_CONFIG.OLD_YEAR.village,
+          expected: payload && payload.village,
+          label: "Village"
+        }
+      ];
+
+      for (const checkItem of locationChecks) {
+        const check = validateActiveSelection(
+          checkItem.selector,
+          checkItem.expected,
+          checkItem.label
+        );
+        if (!check.ok) {
+          return { ...check, requestId: activeId };
+        }
+      }
+
+      const surveyEl = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.surveyNo);
+      if (
+        !surveyEl ||
+        !isElementVisible(BHOOMI_CONFIG.OLD_YEAR.surveyNo) ||
+        surveyEl.disabled
+      ) {
+        return {
+          ok: false,
+          requestId: activeId,
+          code: "SURVEY_INPUT_UNAVAILABLE",
+          message: "Survey Number input is not enabled on the page."
+        };
+      }
+
+      surveyEl.value = surveyNo;
+      surveyEl.dispatchEvent(new Event("input", { bubbles: true }));
+      surveyEl.dispatchEvent(new Event("change", { bubbles: true }));
+
+      const waitTimeout = (payload && payload.timeoutMs) || DEFAULT_WAIT_TIMEOUT_MS;
+      await waitForSurveyPostbackSettle(surveyNo, waitTimeout);
+
+      // Re-query and revalidate all selections immediately before clicking GO.
+      for (const checkItem of locationChecks) {
+        const recheck = validateActiveSelection(
+          checkItem.selector,
+          checkItem.expected,
+          checkItem.label
+        );
+        if (!recheck.ok) {
+          return { ...recheck, requestId: activeId };
+        }
+      }
+
+      const refreshedSurveyEl = document.querySelector(
+        BHOOMI_CONFIG.OLD_YEAR.surveyNo
+      );
+      if (
+        !refreshedSurveyEl ||
+        refreshedSurveyEl.disabled ||
+        String(refreshedSurveyEl.value).trim() !== surveyNo
+      ) {
+        return {
+          ok: false,
+          requestId: activeId,
+          code: "SURVEY_VALUE_MISMATCH",
+          message: "Survey Number value could not be verified before clicking Go."
+        };
+      }
+
+      const goBtn = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.goButton);
+      if (!goBtn || !isElementVisible(BHOOMI_CONFIG.OLD_YEAR.goButton) || goBtn.disabled) {
+        return {
+          ok: false,
+          requestId: activeId,
+          code: "GO_BUTTON_UNAVAILABLE",
+          message: "GO button is not available on the page."
+        };
+      }
+
+      const prevSurnocEl = document.querySelector(BHOOMI_CONFIG.OLD_YEAR.surnoc);
+      const prevSurnocSnapshot = serializeOptions(prevSurnocEl);
+
+      goBtn.click();
+
+      const goResult = await waitForSurnocOrUnavailable(
+        prevSurnocEl,
+        prevSurnocSnapshot,
+        waitTimeout
+      );
+
+      if (!goResult.found) {
+        return {
+          ok: false,
+          requestId: activeId,
+          code: "PROPERTY_UNAVAILABLE",
+          message:
+            goResult.message ||
+            "No Surnoc records found for Survey Number " + surveyNo + "."
+        };
+      }
+
+      const surnocOptions = goResult.options;
+
+      for (const checkItem of locationChecks) {
+        const postCheck = validateActiveSelection(
+          checkItem.selector,
+          checkItem.expected,
+          checkItem.label
+        );
+        if (!postCheck.ok) {
+          return {
+            ok: false,
+            requestId: activeId,
+            code: "POST_UPDATE_VALIDATION_FAILED",
+            message:
+              checkItem.label + " selection changed unexpectedly after clicking Go."
+          };
+        }
+      }
+
+      return {
+        ok: true,
+        requestId: activeId,
+        surnocOptions
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        requestId: activeId,
+        code: "SURNOC_LOAD_TIMEOUT",
+        message:
+          error.message ||
+          "Timed out waiting for Surnoc dropdown to update."
+      };
+    } finally {
+      if (inFlightRequestId === activeId) {
+        inFlightRequestId = null;
+      }
+    }
+  }
+
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (!message || !message.type) {
       return false;
@@ -421,6 +949,45 @@
 
     if (message.type === MSG.SELECT_TALUK) {
       handleSelectTaluk(message.payload)
+        .then((result) => sendResponse(result))
+        .catch((error) =>
+          sendResponse({
+            ok: false,
+            code: "INTERNAL_ERROR",
+            message: error.message
+          })
+        );
+      return true;
+    }
+
+    if (message.type === MSG.SELECT_HOBLI) {
+      handleSelectHobli(message.payload)
+        .then((result) => sendResponse(result))
+        .catch((error) =>
+          sendResponse({
+            ok: false,
+            code: "INTERNAL_ERROR",
+            message: error.message
+          })
+        );
+      return true;
+    }
+
+    if (message.type === MSG.SELECT_VILLAGE) {
+      handleSelectVillage(message.payload)
+        .then((result) => sendResponse(result))
+        .catch((error) =>
+          sendResponse({
+            ok: false,
+            code: "INTERNAL_ERROR",
+            message: error.message
+          })
+        );
+      return true;
+    }
+
+    if (message.type === MSG.LOAD_PROPERTY_OPTIONS) {
+      handleLoadPropertyOptions(message.payload)
         .then((result) => sendResponse(result))
         .catch((error) =>
           sendResponse({
