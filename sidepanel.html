@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Human-in-Loop</title>
+    <link rel="stylesheet" href="sidepanel.css" />
+  </head>
+  <body>
+    <main class="panel">
+      <header class="panel-header">
+        <h1 class="panel-title">Human-in-Loop</h1>
+        <p class="panel-subtitle">Bhoomi Old Year Record Assistant</p>
+      </header>
+
+      <section class="card" aria-labelledby="connection-heading">
+        <div class="card-header">
+          <h2 id="connection-heading" class="card-title">Connection Status</h2>
+          <span id="status-badge" class="badge badge-neutral">Checking...</span>
+        </div>
+
+        <p id="status-message" class="status-message">
+          Checking active browser tab...
+        </p>
+
+        <div class="status-meta">
+          <span class="meta-label">Target Portal:</span>
+          <span class="meta-value">landrecords.karnataka.gov.in/Service2/</span>
+        </div>
+
+        <button id="refresh-btn" type="button" class="btn btn-secondary">
+          Refresh Status
+        </button>
+      </section>
+
+      <section class="card card-muted" aria-labelledby="workspace-heading">
+        <h2 id="workspace-heading" class="card-title">Workspace</h2>
+        <p class="placeholder-text">
+          Stage 2 foundation active. Property configuration and year-by-year
+          controls will be added in Stage 3.
+        </p>
+      </section>
+    </main>
+
+    <script src="selectors.js"></script>
+    <script src="sidepanel.js"></script>
+  </body>
+</html>

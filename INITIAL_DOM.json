@@ -1,0 +1,197 @@
+[
+  {
+    "tag": "BUTTON",
+    "id": "",
+    "name": "",
+    "type": "button",
+    "onchange": null,
+    "onclick": null,
+    "options": null
+  },
+  {
+    "tag": "INPUT",
+    "id": "ctl00_btnKannada",
+    "name": "ctl00$btnKannada",
+    "type": "submit",
+    "onchange": null,
+    "onclick": "Forcolor;",
+    "options": null
+  },
+  {
+    "tag": "INPUT",
+    "id": "ctl00_btnEnglish",
+    "name": "ctl00$btnEnglish",
+    "type": "submit",
+    "onchange": null,
+    "onclick": "Forcolor;",
+    "options": null
+  },
+  {
+    "tag": "INPUT",
+    "id": "ctl00_MainContent_Tab2",
+    "name": "ctl00$MainContent$Tab2",
+    "type": "submit",
+    "onchange": null,
+    "onclick": null,
+    "options": null
+  },
+  {
+    "tag": "INPUT",
+    "id": "ctl00_MainContent_Tab3",
+    "name": "ctl00$MainContent$Tab3",
+    "type": "submit",
+    "onchange": null,
+    "onclick": null,
+    "options": null
+  },
+  {
+    "tag": "SELECT",
+    "id": "ctl00_MainContent_ddlCDistrict",
+    "name": "ctl00$MainContent$ddlCDistrict",
+    "type": "select-one",
+    "onchange": "javascript:setTimeout('__doPostBack(\\'ctl00$MainContent$ddlCDistrict\\',\\'\\')', 0)",
+    "onclick": null,
+    "options": [
+      {
+        "text": "Select District",
+        "value": "0"
+      },
+      {
+        "text": "BAGALKOTE",
+        "value": "2"
+      },
+      {
+        "text": "BALLARI",
+        "value": "12"
+      },
+      {
+        "text": "BANGALORE RURAL",
+        "value": "21"
+      },
+      {
+        "text": "BELAGAVI",
+        "value": "1"
+      }
+    ]
+  },
+  {
+    "tag": "SELECT",
+    "id": "ctl00_MainContent_ddlCTaluk",
+    "name": "ctl00$MainContent$ddlCTaluk",
+    "type": "select-one",
+    "onchange": "javascript:setTimeout('__doPostBack(\\'ctl00$MainContent$ddlCTaluk\\',\\'\\')', 0)",
+    "onclick": null,
+    "options": [
+      {
+        "text": "Select Taluk",
+        "value": "Select Taluk"
+      }
+    ]
+  },
+  {
+    "tag": "SELECT",
+    "id": "ctl00_MainContent_ddlCHobli",
+    "name": "ctl00$MainContent$ddlCHobli",
+    "type": "select-one",
+    "onchange": "javascript:setTimeout('__doPostBack(\\'ctl00$MainContent$ddlCHobli\\',\\'\\')', 0)",
+    "onclick": null,
+    "options": [
+      {
+        "text": "Select Hobli",
+        "value": "Select Hobli"
+      }
+    ]
+  },
+  {
+    "tag": "SELECT",
+    "id": "ctl00_MainContent_ddlCVillage",
+    "name": "ctl00$MainContent$ddlCVillage",
+    "type": "select-one",
+    "onchange": "javascript:setTimeout('__doPostBack(\\'ctl00$MainContent$ddlCVillage\\',\\'\\')', 0)",
+    "onclick": null,
+    "options": [
+      {
+        "text": "Select Village",
+        "value": "Select Village"
+      }
+    ]
+  },
+  {
+    "tag": "INPUT",
+    "id": "ctl00_MainContent_txtCSurveyNo",
+    "name": "ctl00$MainContent$txtCSurveyNo",
+    "type": "number",
+    "onchange": "javascript:setTimeout('__doPostBack(\\'ctl00$MainContent$txtCSurveyNo\\',\\'\\')', 0)",
+    "onclick": null,
+    "options": null
+  },
+  {
+    "tag": "INPUT",
+    "id": "ctl00_MainContent_btnCGo",
+    "name": "ctl00$MainContent$btnCGo",
+    "type": "submit",
+    "onchange": null,
+    "onclick": null,
+    "options": null
+  },
+  {
+    "tag": "SELECT",
+    "id": "ctl00_MainContent_ddlCSurnocNo",
+    "name": "ctl00$MainContent$ddlCSurnocNo",
+    "type": "select-one",
+    "onchange": "javascript:setTimeout('__doPostBack(\\'ctl00$MainContent$ddlCSurnocNo\\',\\'\\')', 0)",
+    "onclick": null,
+    "options": [
+      {
+        "text": "Select Surnoc",
+        "value": "Select Surnoc"
+      }
+    ]
+  },
+  {
+    "tag": "SELECT",
+    "id": "ctl00_MainContent_ddlCHissaNo",
+    "name": "ctl00$MainContent$ddlCHissaNo",
+    "type": "select-one",
+    "onchange": "javascript:setTimeout('__doPostBack(\\'ctl00$MainContent$ddlCHissaNo\\',\\'\\')', 0)",
+    "onclick": null,
+    "options": [
+      {
+        "text": "Select Hissa",
+        "value": "Select Hissa"
+      }
+    ]
+  },
+  {
+    "tag": "SELECT",
+    "id": "ctl00_MainContent_ddlCPeriod",
+    "name": "ctl00$MainContent$ddlCPeriod",
+    "type": "select-one",
+    "onchange": "javascript:setTimeout('__doPostBack(\\'ctl00$MainContent$ddlCPeriod\\',\\'\\')', 0)",
+    "onclick": null,
+    "options": [
+      {
+        "text": "Select Period",
+        "value": "Select Period"
+      }
+    ]
+  },
+  {
+    "tag": "SELECT",
+    "id": "ctl00_MainContent_ddlCYear",
+    "name": "ctl00$MainContent$ddlCYear",
+    "type": "select-one",
+    "onchange": "javascript:setTimeout('__doPostBack(\\'ctl00$MainContent$ddlCYear\\',\\'\\')', 0)",
+    "onclick": null,
+    "options": []
+  },
+  {
+    "tag": "INPUT",
+    "id": "ctl00_MainContent_btnCFetchDetails",
+    "name": "ctl00$MainContent$btnCFetchDetails",
+    "type": "submit",
+    "onchange": null,
+    "onclick": null,
+    "options": null
+  }
+]

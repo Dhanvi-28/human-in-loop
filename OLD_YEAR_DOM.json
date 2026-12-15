@@ -1,0 +1,330 @@
+[
+  {
+    "tag": "BUTTON",
+    "id": "",
+    "name": "",
+    "type": "button",
+    "onchange": null,
+    "onclick": null,
+    "visible": false,
+    "options": null
+  },
+  {
+    "tag": "INPUT",
+    "id": "ctl00_btnKannada",
+    "name": "ctl00$btnKannada",
+    "type": "submit",
+    "onchange": null,
+    "onclick": "Forcolor;",
+    "visible": true,
+    "options": null
+  },
+  {
+    "tag": "INPUT",
+    "id": "ctl00_btnEnglish",
+    "name": "ctl00$btnEnglish",
+    "type": "submit",
+    "onchange": null,
+    "onclick": "Forcolor;",
+    "visible": true,
+    "options": null
+  },
+  {
+    "tag": "INPUT",
+    "id": "ctl00_MainContent_Tab2",
+    "name": "ctl00$MainContent$Tab2",
+    "type": "submit",
+    "onchange": null,
+    "onclick": null,
+    "visible": true,
+    "options": null
+  },
+  {
+    "tag": "INPUT",
+    "id": "ctl00_MainContent_Tab3",
+    "name": "ctl00$MainContent$Tab3",
+    "type": "submit",
+    "onchange": null,
+    "onclick": null,
+    "visible": true,
+    "options": null
+  },
+  {
+    "tag": "SELECT",
+    "id": "ctl00_MainContent_ddlODist",
+    "name": "ctl00$MainContent$ddlODist",
+    "type": "select-one",
+    "onchange": "javascript:setTimeout('__doPostBack(\\'ctl00$MainContent$ddlODist\\',\\'\\')', 0)",
+    "onclick": null,
+    "visible": true,
+    "options": [
+      {
+        "text": "Select District",
+        "value": "0"
+      },
+      {
+        "text": "BAGALKOTE",
+        "value": "2"
+      },
+      {
+        "text": "BALLARI",
+        "value": "12"
+      },
+      {
+        "text": "BANGALORE RURAL",
+        "value": "21"
+      },
+      {
+        "text": "BELAGAVI",
+        "value": "1"
+      },
+      {
+        "text": "BENGALURU",
+        "value": "20"
+      },
+      {
+        "text": "BENGALURU SOUTH",
+        "value": "29"
+      },
+      {
+        "text": "BIDAR",
+        "value": "5"
+      },
+      {
+        "text": "CHAMARAJANAGARA",
+        "value": "27"
+      },
+      {
+        "text": "CHIKKABALLAPUR",
+        "value": "28"
+      },
+      {
+        "text": "CHIKKAMAGALURU",
+        "value": "17"
+      },
+      {
+        "text": "CHITRADURGA",
+        "value": "13"
+      },
+      {
+        "text": "DAKSHINA KANNADA",
+        "value": "24"
+      },
+      {
+        "text": "DAVANAGERE",
+        "value": "14"
+      },
+      {
+        "text": "DHARWAD",
+        "value": "9"
+      },
+      {
+        "text": "GADAG",
+        "value": "8"
+      },
+      {
+        "text": "HASSAN",
+        "value": "23"
+      },
+      {
+        "text": "HAVERI",
+        "value": "11"
+      },
+      {
+        "text": "KALABURAGI",
+        "value": "4"
+      },
+      {
+        "text": "KODAGU",
+        "value": "25"
+      },
+      {
+        "text": "KOLAR",
+        "value": "19"
+      },
+      {
+        "text": "KOPPAL",
+        "value": "7"
+      },
+      {
+        "text": "MANDYA",
+        "value": "22"
+      },
+      {
+        "text": "MYSORE",
+        "value": "26"
+      },
+      {
+        "text": "RAICHUR",
+        "value": "6"
+      },
+      {
+        "text": "RAMANAGARA",
+        "value": "29"
+      },
+      {
+        "text": "SHIVAMOGGA",
+        "value": "15"
+      },
+      {
+        "text": "TUMAKURU",
+        "value": "18"
+      },
+      {
+        "text": "UDUPI",
+        "value": "16"
+      },
+      {
+        "text": "UTTAR KANNADA",
+        "value": "10"
+      },
+      {
+        "text": "VIJAYANAGARA",
+        "value": "31"
+      },
+      {
+        "text": "VIJAYAPURA",
+        "value": "3"
+      },
+      {
+        "text": "YADAGIR",
+        "value": "30"
+      }
+    ]
+  },
+  {
+    "tag": "SELECT",
+    "id": "ctl00_MainContent_ddlOTaluk",
+    "name": "ctl00$MainContent$ddlOTaluk",
+    "type": "select-one",
+    "onchange": "javascript:setTimeout('__doPostBack(\\'ctl00$MainContent$ddlOTaluk\\',\\'\\')', 0)",
+    "onclick": null,
+    "visible": true,
+    "options": [
+      {
+        "text": "Select Taluk",
+        "value": "Select Taluk"
+      }
+    ]
+  },
+  {
+    "tag": "SELECT",
+    "id": "ctl00_MainContent_ddlOHobli",
+    "name": "ctl00$MainContent$ddlOHobli",
+    "type": "select-one",
+    "onchange": "javascript:setTimeout('__doPostBack(\\'ctl00$MainContent$ddlOHobli\\',\\'\\')', 0)",
+    "onclick": null,
+    "visible": true,
+    "options": [
+      {
+        "text": "Select Hobli",
+        "value": "Select Hobli"
+      }
+    ]
+  },
+  {
+    "tag": "SELECT",
+    "id": "ctl00_MainContent_ddlOVillage",
+    "name": "ctl00$MainContent$ddlOVillage",
+    "type": "select-one",
+    "onchange": "javascript:setTimeout('__doPostBack(\\'ctl00$MainContent$ddlOVillage\\',\\'\\')', 0)",
+    "onclick": null,
+    "visible": true,
+    "options": [
+      {
+        "text": "Select Village",
+        "value": "Select Village"
+      }
+    ]
+  },
+  {
+    "tag": "INPUT",
+    "id": "ctl00_MainContent_txtOSurveyNo",
+    "name": "ctl00$MainContent$txtOSurveyNo",
+    "type": "number",
+    "onchange": "javascript:setTimeout('__doPostBack(\\'ctl00$MainContent$txtOSurveyNo\\',\\'\\')', 0)",
+    "onclick": null,
+    "visible": true,
+    "options": null
+  },
+  {
+    "tag": "INPUT",
+    "id": "ctl00_MainContent_btnOGO",
+    "name": "ctl00$MainContent$btnOGO",
+    "type": "submit",
+    "onchange": null,
+    "onclick": null,
+    "visible": true,
+    "options": null
+  },
+  {
+    "tag": "SELECT",
+    "id": "ctl00_MainContent_ddlOSurnocNo",
+    "name": "ctl00$MainContent$ddlOSurnocNo",
+    "type": "select-one",
+    "onchange": "javascript:setTimeout('__doPostBack(\\'ctl00$MainContent$ddlOSurnocNo\\',\\'\\')', 0)",
+    "onclick": null,
+    "visible": true,
+    "options": [
+      {
+        "text": "Select Surnoc",
+        "value": "Select Surnoc"
+      }
+    ]
+  },
+  {
+    "tag": "SELECT",
+    "id": "ctl00_MainContent_ddlOHissaNo",
+    "name": "ctl00$MainContent$ddlOHissaNo",
+    "type": "select-one",
+    "onchange": "javascript:setTimeout('__doPostBack(\\'ctl00$MainContent$ddlOHissaNo\\',\\'\\')', 0)",
+    "onclick": null,
+    "visible": true,
+    "options": [
+      {
+        "text": "Select Hissa",
+        "value": "Select Hissa"
+      }
+    ]
+  },
+  {
+    "tag": "SELECT",
+    "id": "ctl00_MainContent_ddlOPeriod",
+    "name": "ctl00$MainContent$ddlOPeriod",
+    "type": "select-one",
+    "onchange": "javascript:setTimeout('__doPostBack(\\'ctl00$MainContent$ddlOPeriod\\',\\'\\')', 0)",
+    "onclick": null,
+    "visible": true,
+    "options": [
+      {
+        "text": "Select Period",
+        "value": "Select Period"
+      }
+    ]
+  },
+  {
+    "tag": "SELECT",
+    "id": "ctl00_MainContent_ddlOYear",
+    "name": "ctl00$MainContent$ddlOYear",
+    "type": "select-one",
+    "onchange": "javascript:setTimeout('__doPostBack(\\'ctl00$MainContent$ddlOYear\\',\\'\\')', 0)",
+    "onclick": null,
+    "visible": true,
+    "options": [
+      {
+        "text": "Select Year",
+        "value": "Select Year"
+      }
+    ]
+  },
+  {
+    "tag": "INPUT",
+    "id": "ctl00_MainContent_btnOFetchDetails",
+    "name": "ctl00$MainContent$btnOFetchDetails",
+    "type": "submit",
+    "onchange": null,
+    "onclick": null,
+    "visible": true,
+    "options": null
+  }
+]

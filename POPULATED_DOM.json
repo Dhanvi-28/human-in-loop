@@ -1,0 +1,1022 @@
+[
+  {
+    "tag": "BUTTON",
+    "id": "",
+    "name": "",
+    "type": "button",
+    "onchange": null,
+    "onclick": null,
+    "visible": false,
+    "options": null
+  },
+  {
+    "tag": "INPUT",
+    "id": "ctl00_btnKannada",
+    "name": "ctl00$btnKannada",
+    "type": "submit",
+    "onchange": null,
+    "onclick": "Forcolor;",
+    "visible": true,
+    "options": null
+  },
+  {
+    "tag": "INPUT",
+    "id": "ctl00_btnEnglish",
+    "name": "ctl00$btnEnglish",
+    "type": "submit",
+    "onchange": null,
+    "onclick": "Forcolor;",
+    "visible": true,
+    "options": null
+  },
+  {
+    "tag": "INPUT",
+    "id": "ctl00_MainContent_Tab2",
+    "name": "ctl00$MainContent$Tab2",
+    "type": "submit",
+    "onchange": null,
+    "onclick": null,
+    "visible": true,
+    "options": null
+  },
+  {
+    "tag": "INPUT",
+    "id": "ctl00_MainContent_Tab3",
+    "name": "ctl00$MainContent$Tab3",
+    "type": "submit",
+    "onchange": null,
+    "onclick": null,
+    "visible": true,
+    "options": null
+  },
+  {
+    "tag": "SELECT",
+    "id": "ctl00_MainContent_ddlODist",
+    "name": "ctl00$MainContent$ddlODist",
+    "type": "select-one",
+    "onchange": "javascript:setTimeout('__doPostBack(\\'ctl00$MainContent$ddlODist\\',\\'\\')', 0)",
+    "onclick": null,
+    "visible": true,
+    "options": [
+      {
+        "text": "Select District",
+        "value": "0"
+      },
+      {
+        "text": "BAGALKOTE",
+        "value": "2"
+      },
+      {
+        "text": "BALLARI",
+        "value": "12"
+      },
+      {
+        "text": "BANGALORE RURAL",
+        "value": "21"
+      },
+      {
+        "text": "BELAGAVI",
+        "value": "1"
+      },
+      {
+        "text": "BENGALURU",
+        "value": "20"
+      },
+      {
+        "text": "BENGALURU SOUTH",
+        "value": "29"
+      },
+      {
+        "text": "BIDAR",
+        "value": "5"
+      },
+      {
+        "text": "CHAMARAJANAGARA",
+        "value": "27"
+      },
+      {
+        "text": "CHIKKABALLAPUR",
+        "value": "28"
+      },
+      {
+        "text": "CHIKKAMAGALURU",
+        "value": "17"
+      },
+      {
+        "text": "CHITRADURGA",
+        "value": "13"
+      },
+      {
+        "text": "DAKSHINA KANNADA",
+        "value": "24"
+      },
+      {
+        "text": "DAVANAGERE",
+        "value": "14"
+      },
+      {
+        "text": "DHARWAD",
+        "value": "9"
+      },
+      {
+        "text": "GADAG",
+        "value": "8"
+      },
+      {
+        "text": "HASSAN",
+        "value": "23"
+      },
+      {
+        "text": "HAVERI",
+        "value": "11"
+      },
+      {
+        "text": "KALABURAGI",
+        "value": "4"
+      },
+      {
+        "text": "KODAGU",
+        "value": "25"
+      },
+      {
+        "text": "KOLAR",
+        "value": "19"
+      },
+      {
+        "text": "KOPPAL",
+        "value": "7"
+      },
+      {
+        "text": "MANDYA",
+        "value": "22"
+      },
+      {
+        "text": "MYSORE",
+        "value": "26"
+      },
+      {
+        "text": "RAICHUR",
+        "value": "6"
+      },
+      {
+        "text": "RAMANAGARA",
+        "value": "29"
+      },
+      {
+        "text": "SHIVAMOGGA",
+        "value": "15"
+      },
+      {
+        "text": "TUMAKURU",
+        "value": "18"
+      },
+      {
+        "text": "UDUPI",
+        "value": "16"
+      },
+      {
+        "text": "UTTAR KANNADA",
+        "value": "10"
+      },
+      {
+        "text": "VIJAYANAGARA",
+        "value": "31"
+      },
+      {
+        "text": "VIJAYAPURA",
+        "value": "3"
+      },
+      {
+        "text": "YADAGIR",
+        "value": "30"
+      }
+    ]
+  },
+  {
+    "tag": "SELECT",
+    "id": "ctl00_MainContent_ddlOTaluk",
+    "name": "ctl00$MainContent$ddlOTaluk",
+    "type": "select-one",
+    "onchange": "javascript:setTimeout('__doPostBack(\\'ctl00$MainContent$ddlOTaluk\\',\\'\\')', 0)",
+    "onclick": null,
+    "visible": true,
+    "options": [
+      {
+        "text": "Select Taluk",
+        "value": "0"
+      },
+      {
+        "text": "KUSHALANAGARA",
+        "value": "5"
+      },
+      {
+        "text": "MADIKERI",
+        "value": "1"
+      },
+      {
+        "text": "PONNAMPETE",
+        "value": "4"
+      },
+      {
+        "text": "SOMAWARPET",
+        "value": "2"
+      },
+      {
+        "text": "VIRAJPET",
+        "value": "3"
+      }
+    ]
+  },
+  {
+    "tag": "SELECT",
+    "id": "ctl00_MainContent_ddlOHobli",
+    "name": "ctl00$MainContent$ddlOHobli",
+    "type": "select-one",
+    "onchange": "javascript:setTimeout('__doPostBack(\\'ctl00$MainContent$ddlOHobli\\',\\'\\')', 0)",
+    "onclick": null,
+    "visible": true,
+    "options": [
+      {
+        "text": "Select Hobli",
+        "value": "0"
+      },
+      {
+        "text": "BALELE",
+        "value": "6"
+      },
+      {
+        "text": "HUDIKERI",
+        "value": "2"
+      },
+      {
+        "text": "PONNAMPETE",
+        "value": "5"
+      },
+      {
+        "text": "SHREEMANGALA",
+        "value": "4"
+      }
+    ]
+  },
+  {
+    "tag": "SELECT",
+    "id": "ctl00_MainContent_ddlOVillage",
+    "name": "ctl00$MainContent$ddlOVillage",
+    "type": "select-one",
+    "onchange": "javascript:setTimeout('__doPostBack(\\'ctl00$MainContent$ddlOVillage\\',\\'\\')', 0)",
+    "onclick": null,
+    "visible": true,
+    "options": [
+      {
+        "text": "Select Village",
+        "value": "0"
+      },
+      {
+        "text": "ARUVATTOKLU",
+        "value": "12"
+      },
+      {
+        "text": "ATTURU",
+        "value": "8"
+      },
+      {
+        "text": "B SHETTIGERI",
+        "value": "23"
+      },
+      {
+        "text": "BALAJI",
+        "value": "11"
+      },
+      {
+        "text": "BEKKESODLURU",
+        "value": "6"
+      },
+      {
+        "text": "BHADRAGOLA",
+        "value": "14"
+      },
+      {
+        "text": "EECHURU",
+        "value": "3"
+      },
+      {
+        "text": "HALLIGATTU",
+        "value": "21"
+      },
+      {
+        "text": "HATURU",
+        "value": "1"
+      },
+      {
+        "text": "HEBBALE",
+        "value": "15"
+      },
+      {
+        "text": "HUDURU",
+        "value": "22"
+      },
+      {
+        "text": "KAIKERI",
+        "value": "7"
+      },
+      {
+        "text": "KANURU",
+        "value": "4"
+      },
+      {
+        "text": "KIRUGURU",
+        "value": "18"
+      },
+      {
+        "text": "KONGANA",
+        "value": "25"
+      },
+      {
+        "text": "KOTURU",
+        "value": "20"
+      },
+      {
+        "text": "KUNDA",
+        "value": "2"
+      },
+      {
+        "text": "KUTTANDI",
+        "value": "24"
+      },
+      {
+        "text": "MATTURU",
+        "value": "19"
+      },
+      {
+        "text": "MAYAMUDI",
+        "value": "10"
+      },
+      {
+        "text": "MUGUTAGERI",
+        "value": "13"
+      },
+      {
+        "text": "NALLAGOTE",
+        "value": "9"
+      },
+      {
+        "text": "NIDUGUMBA",
+        "value": "5"
+      },
+      {
+        "text": "NOKHYA",
+        "value": "16"
+      },
+      {
+        "text": "NOKHYASIDDAPURA",
+        "value": "17"
+      }
+    ]
+  },
+  {
+    "tag": "INPUT",
+    "id": "ctl00_MainContent_txtOSurveyNo",
+    "name": "ctl00$MainContent$txtOSurveyNo",
+    "type": "number",
+    "onchange": "javascript:setTimeout('__doPostBack(\\'ctl00$MainContent$txtOSurveyNo\\',\\'\\')', 0)",
+    "onclick": null,
+    "visible": true,
+    "options": null
+  },
+  {
+    "tag": "INPUT",
+    "id": "ctl00_MainContent_btnOGO",
+    "name": "ctl00$MainContent$btnOGO",
+    "type": "submit",
+    "onchange": null,
+    "onclick": null,
+    "visible": true,
+    "options": null
+  },
+  {
+    "tag": "SELECT",
+    "id": "ctl00_MainContent_ddlOSurnocNo",
+    "name": "ctl00$MainContent$ddlOSurnocNo",
+    "type": "select-one",
+    "onchange": "javascript:setTimeout('__doPostBack(\\'ctl00$MainContent$ddlOSurnocNo\\',\\'\\')', 0)",
+    "onclick": null,
+    "visible": true,
+    "options": [
+      {
+        "text": "Select Surnoc",
+        "value": "Select Surnoc"
+      },
+      {
+        "text": "*",
+        "value": "*"
+      },
+      {
+        "text": "*.",
+        "value": "*."
+      }
+    ]
+  },
+  {
+    "tag": "SELECT",
+    "id": "ctl00_MainContent_ddlOHissaNo",
+    "name": "ctl00$MainContent$ddlOHissaNo",
+    "type": "select-one",
+    "onchange": "javascript:setTimeout('__doPostBack(\\'ctl00$MainContent$ddlOHissaNo\\',\\'\\')', 0)",
+    "onclick": null,
+    "visible": true,
+    "options": [
+      {
+        "text": "Select Hissa",
+        "value": "Select Hissa"
+      },
+      {
+        "text": "30",
+        "value": "260"
+      },
+      {
+        "text": "1",
+        "value": "265"
+      },
+      {
+        "text": "38P1",
+        "value": "268"
+      },
+      {
+        "text": "4",
+        "value": "274"
+      },
+      {
+        "text": "14",
+        "value": "275"
+      },
+      {
+        "text": "5",
+        "value": "280"
+      },
+      {
+        "text": "24",
+        "value": "281"
+      },
+      {
+        "text": "10",
+        "value": "285"
+      },
+      {
+        "text": "6",
+        "value": "288"
+      },
+      {
+        "text": "7",
+        "value": "289"
+      },
+      {
+        "text": "11",
+        "value": "290"
+      },
+      {
+        "text": "20",
+        "value": "291"
+      },
+      {
+        "text": "18",
+        "value": "297"
+      },
+      {
+        "text": "12",
+        "value": "298"
+      },
+      {
+        "text": "19",
+        "value": "299"
+      },
+      {
+        "text": "16",
+        "value": "300"
+      },
+      {
+        "text": "15",
+        "value": "301"
+      },
+      {
+        "text": "17P1",
+        "value": "302"
+      },
+      {
+        "text": "28",
+        "value": "303"
+      },
+      {
+        "text": "9",
+        "value": "331"
+      },
+      {
+        "text": "2",
+        "value": "340"
+      },
+      {
+        "text": "23",
+        "value": "342"
+      },
+      {
+        "text": "29",
+        "value": "350"
+      },
+      {
+        "text": "25",
+        "value": "352"
+      },
+      {
+        "text": "27",
+        "value": "353"
+      },
+      {
+        "text": "26",
+        "value": "354"
+      },
+      {
+        "text": "3P",
+        "value": "400"
+      },
+      {
+        "text": "8",
+        "value": "401"
+      },
+      {
+        "text": "13",
+        "value": "402"
+      },
+      {
+        "text": "36",
+        "value": "403"
+      },
+      {
+        "text": "34P1",
+        "value": "410"
+      },
+      {
+        "text": "34P2",
+        "value": "411"
+      },
+      {
+        "text": "17P2",
+        "value": "413"
+      },
+      {
+        "text": "37P1",
+        "value": "415"
+      },
+      {
+        "text": "39P1",
+        "value": "417"
+      },
+      {
+        "text": "25A",
+        "value": "426"
+      },
+      {
+        "text": "39P2",
+        "value": "429"
+      },
+      {
+        "text": "40",
+        "value": "430"
+      },
+      {
+        "text": "41",
+        "value": "431"
+      },
+      {
+        "text": "42",
+        "value": "454"
+      },
+      {
+        "text": "37P2",
+        "value": "459"
+      },
+      {
+        "text": "38P2",
+        "value": "460"
+      },
+      {
+        "text": "21",
+        "value": "467"
+      },
+      {
+        "text": "40P1",
+        "value": "474"
+      },
+      {
+        "text": "1P",
+        "value": "480"
+      },
+      {
+        "text": "37P3",
+        "value": "500"
+      },
+      {
+        "text": "3P2",
+        "value": "502"
+      },
+      {
+        "text": "22P",
+        "value": "504"
+      },
+      {
+        "text": "35",
+        "value": "648"
+      },
+      {
+        "text": "31P1",
+        "value": "732"
+      },
+      {
+        "text": "30AP1",
+        "value": "745"
+      },
+      {
+        "text": "31P2",
+        "value": "760"
+      },
+      {
+        "text": "33",
+        "value": "762"
+      },
+      {
+        "text": "32",
+        "value": "771"
+      },
+      {
+        "text": "30AP2",
+        "value": "781"
+      },
+      {
+        "text": "22",
+        "value": "796"
+      },
+      {
+        "text": "40P",
+        "value": "799"
+      },
+      {
+        "text": "22",
+        "value": "800"
+      },
+      {
+        "text": "41P",
+        "value": "803"
+      },
+      {
+        "text": "3",
+        "value": "804"
+      },
+      {
+        "text": "43",
+        "value": "821"
+      },
+      {
+        "text": "44",
+        "value": "822"
+      },
+      {
+        "text": "45",
+        "value": "823"
+      },
+      {
+        "text": "46",
+        "value": "875"
+      },
+      {
+        "text": "47",
+        "value": "876"
+      },
+      {
+        "text": "48",
+        "value": "877"
+      },
+      {
+        "text": "49",
+        "value": "878"
+      },
+      {
+        "text": "17",
+        "value": "951"
+      },
+      {
+        "text": "12",
+        "value": "963"
+      },
+      {
+        "text": "50",
+        "value": "964"
+      },
+      {
+        "text": "51",
+        "value": "965"
+      },
+      {
+        "text": "52",
+        "value": "966"
+      },
+      {
+        "text": "53",
+        "value": "967"
+      },
+      {
+        "text": "18",
+        "value": "968"
+      },
+      {
+        "text": "19",
+        "value": "969"
+      },
+      {
+        "text": "37",
+        "value": "971"
+      },
+      {
+        "text": "39",
+        "value": "973"
+      },
+      {
+        "text": "54",
+        "value": "1013"
+      },
+      {
+        "text": "55",
+        "value": "1014"
+      },
+      {
+        "text": "56",
+        "value": "1035"
+      },
+      {
+        "text": "57",
+        "value": "1048"
+      },
+      {
+        "text": "58",
+        "value": "2966"
+      },
+      {
+        "text": "60",
+        "value": "2973"
+      },
+      {
+        "text": "61",
+        "value": "2974"
+      },
+      {
+        "text": "10",
+        "value": "3048"
+      },
+      {
+        "text": "31",
+        "value": "3049"
+      },
+      {
+        "text": "30A",
+        "value": "3062"
+      },
+      {
+        "text": "34",
+        "value": "3068"
+      },
+      {
+        "text": "62",
+        "value": "3071"
+      },
+      {
+        "text": "40P",
+        "value": "3098"
+      },
+      {
+        "text": "41P",
+        "value": "3099"
+      },
+      {
+        "text": "40",
+        "value": "3100"
+      },
+      {
+        "text": "41",
+        "value": "3101"
+      },
+      {
+        "text": "63",
+        "value": "3104"
+      },
+      {
+        "text": "64",
+        "value": "3105"
+      },
+      {
+        "text": "65",
+        "value": "3108"
+      },
+      {
+        "text": "66",
+        "value": "3124"
+      },
+      {
+        "text": "68",
+        "value": "3125"
+      },
+      {
+        "text": "67",
+        "value": "3126"
+      }
+    ]
+  },
+  {
+    "tag": "SELECT",
+    "id": "ctl00_MainContent_ddlOPeriod",
+    "name": "ctl00$MainContent$ddlOPeriod",
+    "type": "select-one",
+    "onchange": "javascript:setTimeout('__doPostBack(\\'ctl00$MainContent$ddlOPeriod\\',\\'\\')', 0)",
+    "onclick": null,
+    "visible": true,
+    "options": [
+      {
+        "text": "Select Period",
+        "value": "Select Period"
+      },
+      {
+        "text": "2001-06-06 00:00:00 To Till Date (2025-2026)",
+        "value": "1-78943"
+      },
+      {
+        "text": "2001-06-06 00:00:00 To Till Date (2024-2025)",
+        "value": "2-78943"
+      },
+      {
+        "text": "2001-06-06 00:00:00 To Till Date (2023-2024)",
+        "value": "3-78943"
+      },
+      {
+        "text": "2001-06-06 00:00:00 To Till Date (2022-2023)",
+        "value": "4-78943"
+      },
+      {
+        "text": "2001-06-06 00:00:00 To Till Date (2021-2022)",
+        "value": "5-78943"
+      },
+      {
+        "text": "2001-06-06 00:00:00 To Till Date (2020-2021)",
+        "value": "6-78943"
+      },
+      {
+        "text": "2001-06-06 00:00:00 To Till Date (2019-2020)",
+        "value": "7-675719"
+      },
+      {
+        "text": "2001-06-06 00:00:00 To Till Date (2018-2019)",
+        "value": "8-500861"
+      },
+      {
+        "text": "2001-06-06 00:00:00 To Till Date (2017-2018)",
+        "value": "9-363568"
+      },
+      {
+        "text": "2001-06-06 00:00:00 To Till Date (2016-2017)",
+        "value": "10-276171"
+      },
+      {
+        "text": "2001-06-06 00:00:00 To Till Date (2015-2016)",
+        "value": "11-179963"
+      },
+      {
+        "text": "2001-06-06 00:00:00 To Till Date (2015-2016)",
+        "value": "12-4942"
+      }
+    ]
+  },
+  {
+    "tag": "SELECT",
+    "id": "ctl00_MainContent_ddlOYear",
+    "name": "ctl00$MainContent$ddlOYear",
+    "type": "select-one",
+    "onchange": "javascript:setTimeout('__doPostBack(\\'ctl00$MainContent$ddlOYear\\',\\'\\')', 0)",
+    "onclick": null,
+    "visible": true,
+    "options": [
+      {
+        "text": "Select Year",
+        "value": "Select Year"
+      },
+      {
+        "text": "2025-2026",
+        "value": "126"
+      },
+      {
+        "text": "2024-2025",
+        "value": "125"
+      },
+      {
+        "text": "2023-2024",
+        "value": "124"
+      },
+      {
+        "text": "2022-2023",
+        "value": "123"
+      },
+      {
+        "text": "2021-2022",
+        "value": "122"
+      },
+      {
+        "text": "2020-2021",
+        "value": "121"
+      },
+      {
+        "text": "2019-2020",
+        "value": "120"
+      },
+      {
+        "text": "2018-2019",
+        "value": "119"
+      },
+      {
+        "text": "2017-2018",
+        "value": "118"
+      },
+      {
+        "text": "2016-2017",
+        "value": "117"
+      },
+      {
+        "text": "2015-2016",
+        "value": "116"
+      },
+      {
+        "text": "2014-2015",
+        "value": "115"
+      },
+      {
+        "text": "2013-2014",
+        "value": "114"
+      },
+      {
+        "text": "2012-2013",
+        "value": "113"
+      },
+      {
+        "text": "2011-2012",
+        "value": "112"
+      },
+      {
+        "text": "2010-2011",
+        "value": "111"
+      },
+      {
+        "text": "2009-2010",
+        "value": "110"
+      },
+      {
+        "text": "2008-2009",
+        "value": "109"
+      },
+      {
+        "text": "2007-2008",
+        "value": "108"
+      },
+      {
+        "text": "2006-2007",
+        "value": "107"
+      },
+      {
+        "text": "2005-2006",
+        "value": "106"
+      },
+      {
+        "text": "2004-2005",
+        "value": "105"
+      },
+      {
+        "text": "2003-2004",
+        "value": "104"
+      },
+      {
+        "text": "2002-2003",
+        "value": "103"
+      },
+      {
+        "text": "2001-2002",
+        "value": "102"
+      },
+      {
+        "text": "2000-2001",
+        "value": "101"
+      }
+    ]
+  },
+  {
+    "tag": "INPUT",
+    "id": "ctl00_MainContent_btnOFetchDetails",
+    "name": "ctl00$MainContent$btnOFetchDetails",
+    "type": "submit",
+    "onchange": null,
+    "onclick": null,
+    "visible": true,
+    "options": null
+  }
+]

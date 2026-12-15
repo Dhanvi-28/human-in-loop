@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "Human-in-Loop",
+  "version": "0.1.0",
+  "description": "Human-paced Chrome extension for Karnataka Bhoomi Old Year property record retrieval.",
+  "permissions": [
+    "sidePanel",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://landrecords.karnataka.gov.in/Service2/*"
+  ],
+  "action": {
+    "default_title": "Open Human-in-Loop"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://landrecords.karnataka.gov.in/Service2/*"
+      ],
+      "js": [
+        "selectors.js",
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
