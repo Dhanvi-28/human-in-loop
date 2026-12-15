@@ -247,7 +247,8 @@ body {
   color: var(--error-border);
 }
 
-.field input {
+.field input,
+.field select {
   width: 100%;
   padding: 6px 8px;
   border: 1px solid var(--border);
@@ -258,13 +259,22 @@ body {
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.field input:focus {
+.field input:focus,
+.field select:focus {
   outline: none;
   border-color: var(--border-focus);
   box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.15);
 }
 
-.field input.input-invalid {
+.field select:disabled,
+.field input:disabled {
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.field input.input-invalid,
+.field select.input-invalid {
   border-color: var(--error-border);
   background: #fffafa;
 }

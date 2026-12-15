@@ -42,7 +42,7 @@
           </span>
         </div>
         <p id="session-status-text" class="status-detail">
-          Enter property details below to validate your session.
+          Connect to Bhoomi Old Year tab to load District options.
         </p>
       </section>
 
@@ -57,82 +57,70 @@
           <div class="form-grid">
             <div class="field">
               <label for="input-district">District <span class="req">*</span></label>
-              <input
-                id="input-district"
-                name="district"
-                type="text"
-                autocomplete="off"
-                placeholder="Enter district"
-                required
-              />
+              <select id="input-district" name="district" disabled required>
+                <option value="">Select Old Year tab on Bhoomi</option>
+              </select>
               <span class="field-error" id="error-district" aria-live="polite"></span>
             </div>
 
             <div class="field">
               <label for="input-taluk">Taluk <span class="req">*</span></label>
-              <input
-                id="input-taluk"
-                name="taluk"
-                type="text"
-                autocomplete="off"
-                placeholder="Enter taluk"
-                required
-              />
+              <select id="input-taluk" name="taluk" disabled required>
+                <option value="">Select District first</option>
+              </select>
               <span class="field-error" id="error-taluk" aria-live="polite"></span>
             </div>
 
             <div class="field">
               <label for="input-hobli">Hobli <span class="req">*</span></label>
-              <input
-                id="input-hobli"
-                name="hobli"
-                type="text"
-                autocomplete="off"
-                placeholder="Enter hobli"
-                required
-              />
+              <select id="input-hobli" name="hobli" disabled required>
+                <option value="">Select Taluk first</option>
+              </select>
               <span class="field-error" id="error-hobli" aria-live="polite"></span>
             </div>
 
             <div class="field">
               <label for="input-village">Village <span class="req">*</span></label>
-              <input
-                id="input-village"
-                name="village"
-                type="text"
-                autocomplete="off"
-                placeholder="Enter village"
-                required
-              />
+              <select id="input-village" name="village" disabled required>
+                <option value="">Select Hobli first</option>
+              </select>
               <span class="field-error" id="error-village" aria-live="polite"></span>
             </div>
 
-            <div class="field">
+            <div class="field field-full">
               <label for="input-survey-no">
                 Survey Number <span class="req">*</span>
               </label>
               <input
                 id="input-survey-no"
                 name="surveyNo"
-                type="text"
+                type="number"
+                min="1"
+                step="1"
                 inputmode="numeric"
                 autocomplete="off"
-                placeholder="e.g. number"
+                placeholder="Enter numeric survey number"
                 required
               />
               <span class="field-error" id="error-surveyNo" aria-live="polite"></span>
             </div>
 
+            <div class="field field-full">
+              <button
+                id="load-options-btn"
+                type="button"
+                class="btn btn-secondary"
+                disabled
+              >
+                Load Property Options
+              </button>
+            </div>
+
             <div class="field">
               <label for="input-surnoc">Surnoc <span class="req">*</span></label>
-              <input
-                id="input-surnoc"
-                name="surnoc"
-                type="text"
-                autocomplete="off"
-                placeholder="Enter surnoc"
-                required
-              />
+              <select id="input-surnoc" name="surnoc" disabled required>
+                <option value="">Load Property Options first</option>
+              </select>
               <span class="field-error" id="error-surnoc" aria-live="polite"></span>
             </div>
 
@@ -140,27 +128,17 @@
               <label for="input-hissa">
                 Hissa Number <span class="req">*</span>
               </label>
-              <input
-                id="input-hissa"
-                name="hissa"
-                type="text"
-                autocomplete="off"
-                placeholder="Enter hissa"
-                required
-              />
+              <select id="input-hissa" name="hissa" disabled required>
+                <option value="">Select Surnoc first</option>
+              </select>
               <span class="field-error" id="error-hissa" aria-live="polite"></span>
             </div>
 
             <div class="field field-full">
               <label for="input-period">Period <span class="req">*</span></label>
-              <input
-                id="input-period"
-                name="period"
-                type="text"
-                autocomplete="off"
-                placeholder="Enter period"
-                required
-              />
+              <select id="input-period" name="period" disabled required>
+                <option value="">Select Hissa first</option>
+              </select>
               <span class="field-error" id="error-period" aria-live="polite"></span>
             </div>
           </div>
@@ -168,7 +146,7 @@
           <p id="form-summary-error" class="form-summary-error" role="alert" hidden></p>
 
           <div class="form-actions">
-            <button id="start-session-btn" type="submit" class="btn btn-primary">
+            <button id="start-session-btn" type="submit" class="btn btn-primary" disabled>
               Start Session
             </button>
           </div>

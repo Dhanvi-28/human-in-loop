@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>BHOOMI (Local Mock Fixture)</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        margin: 24px;
+        background: #f5f5f5;
+        color: #222;
+      }
+      .banner {
+        background: #fff3cd;
+        border: 1px solid #ffeeba;
+        padding: 10px 14px;
+        border-radius: 6px;
+        margin-bottom: 16px;
+        font-size: 13px;
+      }
+      .tabs {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 16px;
+      }
+      .btn {
+        padding: 8px 16px;
+        border: 1px solid #ccc;
+        background: #fff;
+        cursor: pointer;
+      }
+      .btn-primary {
+        background: #0d6efd;
+        color: #fff;
+        border-color: #0d6efd;
+      }
+      .panel {
+        background: #fff;
+        border: 1px solid #ddd;
+        padding: 16px;
+        border-radius: 6px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(180px, 1fr));
+        gap: 12px;
+      }
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .form-control {
+        padding: 6px 8px;
+        font-size: 13px;
+      }
+      .status {
+        margin-top: 12px;
+        font-size: 12px;
+        color: #555;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="banner">
+      <strong>Local Mock Fixture (Stage 4.1):</strong> Reproduces Bhoomi Old Year
+      ASP.NET WebForms <code>UpdatePanel</code> DOM replacement and
+      <code>__doPostBack</code> behavior for District &rarr; Taluk.
+    </div>
+
+    <form id="aspnetForm" name="aspnetForm" method="post" action="./">
+      <div class="tabs">
+        <input
+          type="submit"
+          id="ctl00_MainContent_Tab2"
+          name="ctl00$MainContent$Tab2"
+          value="Current Year"
+          class="btn"
+        />
+        <input
+          type="submit"
+          id="ctl00_MainContent_Tab3"
+          name="ctl00$MainContent$Tab3"
+          value="Old Year"
+          class="btn btn-primary"
+        />
+      </div>
+
+      <div id="UpdatePanel_OldYear" class="panel">
+        <div class="grid">
+          <div class="field">
+            <label for="ctl00_MainContent_ddlODist">District</label>
+            <select
+              id="ctl00_MainContent_ddlODist"
+              name="ctl00$MainContent$ddlODist"
+              class="form-control"
+              onchange="javascript:setTimeout('__doPostBack(\'ctl00$MainContent$ddlODist\',\'\')', 0)"
+            >
+              <option value="0">Select District</option>
+              <option value="2">BAGALKOTE</option>
+              <option value="29">BENGALURU SOUTH</option>
+              <option value="25">KODAGU</option>
+              <option value="29">RAMANAGARA</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="ctl00_MainContent_ddlOTaluk">Taluk</label>
+            <span id="taluk-container">
+              <select
+                id="ctl00_MainContent_ddlOTaluk"
+                name="ctl00$MainContent$ddlOTaluk"
+                class="form-control"
+                disabled="disabled"
+                onchange="javascript:setTimeout('__doPostBack(\'ctl00$MainContent$ddlOTaluk\',\'\')', 0)"
+              >
+                <option value="Select Taluk">Select Taluk</option>
+              </select>
+            </span>
+          </div>
+
+          <div class="field">
+            <label for="ctl00_MainContent_ddlOHobli">Hobli</label>
+            <select
+              id="ctl00_MainContent_ddlOHobli"
+              name="ctl00$MainContent$ddlOHobli"
+              class="form-control"
+              disabled="disabled"
+            >
+              <option value="Select Hobli">Select Hobli</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="ctl00_MainContent_ddlOVillage">Village</label>
+            <select
+              id="ctl00_MainContent_ddlOVillage"
+              name="ctl00$MainContent$ddlOVillage"
+              class="form-control"
+              disabled="disabled"
+            >
+              <option value="Select Village">Select Village</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="ctl00_MainContent_txtOSurveyNo">Survey Number</label>
+            <input
+              type="number"
+              id="ctl00_MainContent_txtOSurveyNo"
+              name="ctl00$MainContent$txtOSurveyNo"
+              class="form-control"
+              disabled="disabled"
+            />
+          </div>
+
+          <div class="field">
+            <label>&nbsp;</label>
+            <input
+              type="submit"
+              id="ctl00_MainContent_btnOGO"
+              name="ctl00$MainContent$btnOGO"
+              value="Go"
+              class="btn btn-primary"
+            />
+          </div>
+        </div>
+
+        <div id="mock-status" class="status">Ready (Old Year mock active).</div>
+      </div>
+    </form>
+
+    <script src="mock-bhoomi.js"></script>
+  </body>
+</html>

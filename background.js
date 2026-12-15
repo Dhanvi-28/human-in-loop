@@ -3,7 +3,8 @@ importScripts("selectors.js");
 const MSG = Object.freeze({
   PING: "PING",
   GET_CONNECTION_STATUS: "GET_CONNECTION_STATUS",
-  CONNECTION_STATUS_CHANGED: "CONNECTION_STATUS_CHANGED"
+  CONNECTION_STATUS_CHANGED: "CONNECTION_STATUS_CHANGED",
+  GET_DISTRICT_OPTIONS: "GET_DISTRICT_OPTIONS"
 });
 
 /**
@@ -27,20 +28,18 @@ configureSidePanelBehavior();
 
 /**
  * Checks whether a URL belongs to the supported Bhoomi Service2 portal.
- * Note: Without the broad "tabs" permission, tab.url is only exposed for
- * origins declared in host_permissions.
  */
 function isSupportedPortalUrl(url) {
   return typeof url === "string" && url.startsWith(BHOOMI_CONFIG.PORTAL_URL_PREFIX);
 }
 
 /**
- * Sends a read-only PING to the content script on the specified tab.
+ * Sends a message to the content script on the specified tab.
  */
-function pingContentScript(tabId) {
+function sendTabMessage(tabId, message) {
   return new Promise((resolve) => {
-    chrome.tabs.sendMessage(tabId, { type: MSG.PING }, (response) => {
-      if (chrome.runtime.lastError || !response || !response.ok) {
+    chrome.tabs.sendMessage(tabId, message, (response) => {
+      if (chrome.runtime.lastError || !response) {
         resolve(null);
         return;
       }
@@ -80,8 +79,8 @@ async function getActiveTabConnectionStatus() {
     };
   }
 
-  const pingResult = await pingContentScript(activeTab.id);
-  if (!pingResult) {
+  const pingResult = await sendTabMessage(activeTab.id, { type: MSG.PING });
+  if (!pingResult || !pingResult.ok) {
     await saveSessionStatus({ tabId: activeTab.id, connected: false });
     return {
       status: "script_not_ready",
@@ -102,6 +101,38 @@ async function getActiveTabConnectionStatus() {
       ? "Connected to Bhoomi Service2 (Old Year active)."
       : "Connected to Bhoomi Service2 (Old Year tab not selected yet)."
   };
+}
+
+/**
+ * Requests read-only District options from the active Bhoomi tab.
+ */
+async function handleGetDistrictOptions() {
+  const [activeTab] = await chrome.tabs.query({
+    active: true,
+    currentWindow: true
+  });
+
+  if (!activeTab || !isSupportedPortalUrl(activeTab.url)) {
+    return {
+      ok: false,
+      code: "UNSUPPORTED_SITE",
+      message: "Open Bhoomi Service2 to load District options."
+    };
+  }
+
+  const response = await sendTabMessage(activeTab.id, {
+    type: MSG.GET_DISTRICT_OPTIONS
+  });
+
+  if (!response) {
+    return {
+      ok: false,
+      code: "SCRIPT_NOT_READY",
+      message: "Page script not ready. Reload the Bhoomi tab."
+    };
+  }
+
+  return response;
 }
 
 /**
@@ -161,6 +192,15 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     getActiveTabConnectionStatus()
       .then((payload) => sendResponse({ ok: true, payload }))
       .catch((error) => sendResponse({ ok: false, error: error.message }));
+    return true;
+  }
+
+  if (message.type === MSG.GET_DISTRICT_OPTIONS) {
+    handleGetDistrictOptions()
+      .then((result) => sendResponse(result))
+      .catch((error) =>
+        sendResponse({ ok: false, code: "INTERNAL_ERROR", message: error.message })
+      );
     return true;
   }
 
