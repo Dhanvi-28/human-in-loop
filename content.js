@@ -23,6 +23,8 @@
   });
 
   const DEFAULT_WAIT_TIMEOUT_MS = 10000;
+  const PAGE_INSTANCE_ID =
+    "page_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
   let inFlightRequestId = null;
 
   function isLocalMockPage() {
@@ -1908,6 +1910,7 @@
         ok: true,
         url: window.location.href,
         mode: isLocalMockPage() ? "mock" : "live",
+        pageInstanceId: PAGE_INSTANCE_ID,
         hasOldYearTab,
         isOldYearActive
       });
@@ -1933,7 +1936,11 @@
     };
 
     if (asyncHandlers[message.type]) {
-      asyncHandlers[message.type](message.payload)
+      const payload =
+        message.payload && typeof message.payload === "object"
+          ? message.payload
+          : {};
+      asyncHandlers[message.type](payload)
         .then((result) => sendResponse(result))
         .catch((error) =>
           sendResponse({
@@ -1946,7 +1953,11 @@
     }
 
     if (message.type === MSG.VALIDATE_SESSION_STATE) {
-      sendResponse(handleValidateSessionState(message.payload));
+      const payload =
+        message.payload && typeof message.payload === "object"
+          ? message.payload
+          : {};
+      sendResponse(handleValidateSessionState(payload));
       return false;
     }
 

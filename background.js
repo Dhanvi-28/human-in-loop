@@ -127,6 +127,7 @@ async function getActiveTabConnectionStatus() {
     connected: true,
     mode,
     tabId: activeTab.id,
+    pageInstanceId: pingResult.pageInstanceId || null,
     isOldYearActive: Boolean(pingResult.isOldYearActive),
     message: pingResult.isOldYearActive
       ? "Connected to " + label + " (Old Year active)."
@@ -226,6 +227,24 @@ function getTabSessionKey(tabId) {
   return "tabSession_" + tabId;
 }
 
+function getTabDraftKey(tabId) {
+  return "tabDraft_" + tabId;
+}
+
+async function cleanupClosedTabState(tabId) {
+  if (typeof tabId !== "number" || !chrome.storage || !chrome.storage.session) {
+    return;
+  }
+  try {
+    await chrome.storage.session.remove([
+      getTabSessionKey(tabId),
+      getTabDraftKey(tabId)
+    ]);
+  } catch (error) {
+    console.warn("[Human-in-Loop] Tab cleanup failed:", error);
+  }
+}
+
 async function handleExecuteYearFetch(message) {
   const [activeTab] = await chrome.tabs.query({
     active: true,
@@ -299,7 +318,7 @@ async function handleExecuteYearFetch(message) {
   };
 
   let updatedSession = null;
-  if (chrome.storage && chrome.storage.session && payload.sessionId) {
+  if (chrome.storage && chrome.storage.session && payload.sessionId && payload.targetYear) {
     const stored = await chrome.storage.session.get(sessionKey);
     const current = stored[sessionKey];
     if (current && current.sessionId === payload.sessionId) {
@@ -423,7 +442,14 @@ chrome.tabs.onUpdated.addListener((_tabId, changeInfo, tab) => {
   }
 });
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+chrome.tabs.onRemoved.addListener((tabId) => {
+  void cleanupClosedTabState(tabId);
+});
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (!sender || sender.id !== chrome.runtime.id) {
+    return false;
+  }
   if (!message || !message.type) {
     return false;
   }

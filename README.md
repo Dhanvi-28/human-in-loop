@@ -26,6 +26,16 @@ A lightweight Chrome Extension (Manifest V3) for human-paced property record ret
 3. Test **Transient Failure & Retry** (`45 / * / 1 / 41-100`): verify `2018-2019` fails once, **Retry** succeeds without advancing, **Next Year** fetches `2019-2020`, **Previous Year** returns to `2018-2019` without duplicating progress, and **Finish Session** completes the session.
 4. Test **New Property**: click **New Property** during an unfinished session (verify confirmation prompt), and verify both the sidebar and mock webpage reset cleanly without retaining previous selections.
 
+## Stage 6 Recovery & Known Limitations
+
+- **Session Recovery:**
+  - Closing and reopening the side panel revalidates the webpage state (`VALIDATE_SESSION_STATE`) before restoring an active or completed session; if the webpage was refreshed or manually modified, the stale session is cleared with a recovery prompt instead of silently resuming.
+  - Refreshing the mock webpage while the side panel is open is detected via `pageInstanceId` and resets/invalidates stale state automatically.
+  - Closing a browser tab cleans up `tabSession_<tabId>` and `tabDraft_<tabId>` in `chrome.storage.session`.
+- **Known Limitations:**
+  - `chrome.storage.session` is temporary in-memory browser session storage: extension reloads or full browser restarts clear active sessions and drafts.
+  - Live Bhoomi portal (`https://landrecords.karnataka.gov.in/Service2/`) automated selection and fetching remain **disabled** until portal automation permission is confirmed.
+
 ## Files & Responsibilities
 
 - `manifest.json`: Manifest V3 configuration (`sidePanel` and `storage` permissions, host permission restricted to `https://landrecords.karnataka.gov.in/Service2/*`).

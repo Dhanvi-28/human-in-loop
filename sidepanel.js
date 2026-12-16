@@ -115,6 +115,7 @@
   };
 
   let activeTabId = null;
+  let lastPageInstanceId = null;
   let portalMode = null;
   let isPortalConnected = false;
   let isOldYearTabActive = false;
@@ -138,6 +139,7 @@
   let latestSurnocRequestId = 0;
   let latestHissaRequestId = 0;
   let latestPeriodRequestId = 0;
+  let latestFetchRequestId = 0;
 
   function formatTime(date) {
     return date.toTimeString().slice(0, 8);
@@ -1830,19 +1832,26 @@
           if (targetTabId !== activeTabId) {
             return;
           }
+          const yearMatches =
+            savedSession.status === "error" || res.isYearSelectedOnPage;
           if (
             chrome.runtime.lastError ||
             !res ||
             !res.ok ||
-            !res.isYearSelectedOnPage
+            !yearMatches
           ) {
             void clearTabSession(targetTabId);
             activeSession = null;
+            renderYearProgress(null, 0, 0, null);
             appendLog(
-              "Previous session invalidated because the page state changed.",
+              "Previous session invalidated because the page was refreshed or modified.",
               "warn"
             );
-            loadDistrictOptions(true);
+            loadDistrictOptions(false);
+            setSessionState(
+              "error",
+              "Page state changed; previous session cleared. Reconfigure property or click New Property."
+            );
             return;
           }
 
@@ -1874,7 +1883,8 @@
   function executeYearFetchForIndex(session, targetIndex) {
     const targetYear = session.availableYears[targetIndex];
     const targetTabId = session.tabId;
-    const operationId = Date.now();
+    latestFetchRequestId += 1;
+    const operationId = latestFetchRequestId;
 
     isOperationBusy = true;
     setPropertyControlsLocked(true);
@@ -1899,8 +1909,7 @@
         }
       },
       (response) => {
-        if (targetTabId !== activeTabId) {
-          isOperationBusy = false;
+        if (operationId !== latestFetchRequestId || targetTabId !== activeTabId) {
           return;
         }
 
@@ -2143,10 +2152,19 @@
 
     const tabChanged = payload.tabId !== activeTabId;
     const oldYearChanged = Boolean(payload.isOldYearActive) !== isOldYearTabActive;
+    const pageReloaded = Boolean(
+      !tabChanged &&
+        payload.pageInstanceId &&
+        lastPageInstanceId &&
+        payload.pageInstanceId !== lastPageInstanceId
+    );
     if (tabChanged) {
       activeSession = null;
+      isOperationBusy = false;
+      latestFetchRequestId += 1;
     }
     activeTabId = payload.tabId;
+    lastPageInstanceId = payload.pageInstanceId || null;
     portalMode = payload.mode || null;
     isPortalConnected = payload.status === "connected";
     isOldYearTabActive = Boolean(payload.isOldYearActive);
@@ -2164,7 +2182,10 @@
       ui.connectionBadge.className = "badge badge-connected";
 
       if (isOldYearTabActive) {
-        if (!isOperationBusy && (tabChanged || oldYearChanged)) {
+        if (!isOperationBusy && (tabChanged || oldYearChanged || pageReloaded)) {
+          if (pageReloaded && !activeSession) {
+            appendLog("Webpage reloaded; property configuration reset.", "warn");
+          }
           if (portalMode === "mock") {
             restoreTabSessionIfValid(activeTabId);
           } else {
@@ -2270,6 +2291,7 @@
     latestSurnocRequestId += 1;
     latestHissaRequestId += 1;
     latestPeriodRequestId += 1;
+    latestFetchRequestId += 1;
     activeSession = null;
     isOperationBusy = false;
     isVillageSynchronized = false;
