@@ -562,11 +562,13 @@
     }
   }
 
-  function loadDistrictOptions(shouldRestoreDraft = false) {
+  function loadDistrictOptions(shouldRestoreDraft = false, invalidatedMessage = null) {
     setSelectPlaceholder(ui.districtSelect, "Loading districts...", true);
     clearDownstreamControls(DOWNSTREAM_AFTER_DISTRICT);
     clearValidationErrors();
-    setSessionState("loading", "Reading District options...");
+    if (!invalidatedMessage) {
+      setSessionState("loading", "Reading District options...");
+    }
 
     chrome.runtime.sendMessage(
       { type: MSG.GET_DISTRICT_OPTIONS },
@@ -616,14 +618,18 @@
           void loadTabDraft(activeTabId);
         }
 
-        const suffix =
-          portalMode === "mock"
-            ? "Select District to load Taluk options."
-            : "Live automation disabled until portal permission is confirmed.";
-        setSessionState(
-          "idle",
-          "Loaded " + loadedDistricts.length + " districts. " + suffix
-        );
+        if (invalidatedMessage) {
+          setSessionState("error", invalidatedMessage);
+        } else {
+          const suffix =
+            portalMode === "mock"
+              ? "Select District to load Taluk options."
+              : "Live automation disabled until portal permission is confirmed.";
+          setSessionState(
+            "idle",
+            "Loaded " + loadedDistricts.length + " districts. " + suffix
+          );
+        }
         appendLog(
           "Loaded " + loadedDistricts.length + " District options (read-only)."
         );
@@ -1842,14 +1848,14 @@
           ) {
             void clearTabSession(targetTabId);
             activeSession = null;
+            ui.surveyNoInput.value = "";
             renderYearProgress(null, 0, 0, null);
             appendLog(
               "Previous session invalidated because the page was refreshed or modified.",
               "warn"
             );
-            loadDistrictOptions(false);
-            setSessionState(
-              "error",
+            loadDistrictOptions(
+              false,
               "Page state changed; previous session cleared. Reconfigure property or click New Property."
             );
             return;
